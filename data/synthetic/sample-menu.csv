@@ -1,0 +1,5 @@
+item_id,restaurant_id,dish_name,description,category,price_inr,diet,is_jain,spice,allergens,prep_time,rating,official_extra_code
+csv-01,synth-rest-01,"Jain Sabudana Khichdi","Fluffy sago pearls, roasted peanuts, and cumin (no onion, no garlic)",Snacks,149.50,vegetarian,yes,mild,"peanuts, dairy",15,4.6,EXT-101
+csv-02,synth-rest-03,"Avocado Hemp Toast","Sourdough toast with smashed avocado and hemp hearts",Breakfast,225,plant-based,no,none,"gluten",12,4.5,EXT-102
+csv-03,synth-rest-02,"Pepper Egg Roast","Boiled eggs seared in black pepper, shallots, and curry leaves",Starters,189.00,eggetarian,false,hot,"eggs",18,4.4,EXT-103
+csv-04,synth-rest-04,"Chili Garlic Chicken","Crisp chicken bites tossed in fiery chili-garlic sauce",Starters,299.99,non-veg,no,extra hot,"soy|gluten",20,4.7,EXT-104

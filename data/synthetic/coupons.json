@@ -1,0 +1,35 @@
+[
+  {
+    "code": "GENIE50",
+    "description": "Synthetic dev coupon: ₹50 off orders above ₹249.",
+    "discountType": "flat_paise",
+    "value": 5000,
+    "minOrderPaise": 24900,
+    "maxDiscountPaise": 5000,
+    "isActive": true,
+    "expiresAt": null,
+    "dataSource": "synthetic_dev"
+  },
+  {
+    "code": "WELCOME20",
+    "description": "Synthetic dev coupon: 20% off up to ₹100 on orders above ₹199.",
+    "discountType": "percentage",
+    "value": 20,
+    "minOrderPaise": 19900,
+    "maxDiscountPaise": 10000,
+    "isActive": true,
+    "expiresAt": null,
+    "dataSource": "synthetic_dev"
+  },
+  {
+    "code": "EXPIRED10",
+    "description": "Synthetic expired coupon for validation testing.",
+    "discountType": "percentage",
+    "value": 10,
+    "minOrderPaise": 0,
+    "maxDiscountPaise": 5000,
+    "isActive": true,
+    "expiresAt": "2024-01-01T00:00:00.000Z",
+    "dataSource": "synthetic_dev"
+  }
+]

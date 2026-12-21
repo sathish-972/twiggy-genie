@@ -1,0 +1,3 @@
+# Keep migration scripts and fixture inputs consistent on Windows.
+database/migrations/*.sql text eol=lf
+data/synthetic/* text eol=lf

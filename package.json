@@ -1,0 +1,48 @@
+{
+  "name": "twiggy-genie",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-powered food delivery platform with a Genie web app and Streamable HTTP MCP server",
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0",
+    "npm": ">=10.0.0"
+  },
+  "scripts": {
+    "dev": "npm run build:shared && concurrently -k -n api,mcp,web -c blue,magenta,green \"npm run dev:api\" \"npm run dev:mcp\" \"npm run dev:web\"",
+    "dev:web": "npm run dev --workspace=@twiggy-genie/web",
+    "dev:api": "npm run dev --workspace=@twiggy-genie/api",
+    "dev:mcp": "npm run dev --workspace=@twiggy-genie/mcp",
+    "build": "npm run build:shared && npm run build:api && npm run build:mcp && npm run build:web",
+    "build:shared": "npm run build --workspace=@twiggy-genie/shared",
+    "build:api": "npm run build --workspace=@twiggy-genie/api",
+    "build:mcp": "npm run build --workspace=@twiggy-genie/mcp",
+    "build:web": "npm run build --workspace=@twiggy-genie/web",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces --if-present && tsc -p tsconfig.tools.json",
+    "lint": "eslint .",
+    "pretest": "npm run build:shared",
+    "test": "vitest run",
+    "test:official": "npm run import:official && npm run db:generate-seed -- official && vitest run tests/official-dataset.test.ts",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "import:dataset": "tsx scripts/import-dataset.ts",
+    "import:official": "npm run build:shared && npm run import:dataset -- --source official --restaurants data/official/restaurants.json --menu data/official/dishes.json --intents data/official/intents.json --out data/normalized/official --strict",
+    "db:generate-seed": "tsx database/seed/generate-seed.ts",
+    "db:migrate": "tsx database/seed/run-migrations.ts",
+    "db:seed": "tsx database/seed/run-seed.ts",
+    "clean": "node -e \"const fs=require('fs'); for (const p of ['packages/shared/dist','apps/api/dist','apps/mcp/dist','apps/web/.next']) fs.rmSync(p,{recursive:true,force:true});\""
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^24.0.0",
+    "concurrently": "^10.1.0",
+    "eslint": "^10.17.0",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}

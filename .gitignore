@@ -1,0 +1,78 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Builds and caches
+.next/
+out/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.turbo/
+.eslintcache
+next-env.d.ts
+.vercel/
+.cache/
+
+# Environment and secrets (NEVER commit real env files)
+.env*
+!/.env.example
+*.env
+.npmrc
+.netrc
+.git-credentials
+.aws/
+.ssh/
+.supabase/
+supabase/.temp/
+credentials*.json
+service-account*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+secrets/
+*.p12
+*.pfx
+*.jks
+*.pem
+*.key
+id_rsa
+id_ed25519
+
+# Testing and Playwright artifacts
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+playwright/.auth/
+storageState*.json
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# OS and IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Local data/temp artifacts
+tmp/
+*.tmp
+*.bak
+*.dump
+*.sqlite*
+*.db
+*.zip
+
+# Organizer inputs stay local. Public redistribution has not been confirmed.
+/data/official/
+/data/normalized/
+/database/seed/*_seed.sql
+catalog.normalized.json
+import.report.json
