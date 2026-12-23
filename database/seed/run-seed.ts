@@ -3,7 +3,7 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import pg from 'pg';
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
 const { Client } = pg;
 
@@ -17,9 +17,11 @@ async function main(): Promise<void> {
     return;
   }
 
-  const target = process.argv[2] ?? 'synthetic';
+  const target = process.argv[2];
   if (target !== 'synthetic' && target !== 'official') {
-    throw new Error(`Invalid seed target "${target}". Expected "synthetic" or "official".`);
+    console.error('[db:seed] Specify a target explicitly: npm run db:seed -- official or -- synthetic.');
+    process.exitCode = 1;
+    return;
   }
 
   const seedFile =
@@ -34,7 +36,7 @@ async function main(): Promise<void> {
   }
 
   const sql = fs.readFileSync(seedFile, 'utf8');
-  const client = new Client({ connectionString: databaseUrl });
+  const client = new Client({ connectionString: databaseUrl, connectionTimeoutMillis: 15000 });
   await client.connect();
 
   try {
@@ -46,4 +48,7 @@ async function main(): Promise<void> {
   }
 }
 
-void main();
+void main().catch(() => {
+  console.error('[db:seed] Seed failed. Check connectivity, generated SQL, migrations and data source.');
+  process.exitCode = 1;
+});

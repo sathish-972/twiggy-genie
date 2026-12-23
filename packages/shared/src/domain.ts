@@ -794,3 +794,44 @@ export const placeOrderSchema = z
   })
   .strict();
 export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;
+
+export const cartLineSchema = z.strictObject({
+  id: z.uuid(),
+  menuItemId: z.string().min(1),
+  name: z.string().min(1),
+  quantity: addCartItemSchema.shape.quantity,
+  selectedCustomizations: z.array(selectedCustomizationSchema.strict()),
+  notes: z.string().max(300).nullable(),
+  unitPricePaise: pricePaiseSchema,
+  customizationDeltaPaise: pricePaiseSchema,
+  lineTotalPaise: pricePaiseSchema,
+  dietType: dietTypeSchema,
+  isJainCompatible: z.boolean(),
+  allergenStatus: allergenStatusSchema,
+  allergens: z.array(allergenSchema).nullable(),
+});
+export type CartLine = z.infer<typeof cartLineSchema>;
+
+export const cartResponseSchema = z.strictObject({
+  id: z.uuid(),
+  restaurantId: z.string().nullable(),
+  cartVersion: z.number().int().positive(),
+  items: z.array(cartLineSchema).max(COMMERCE_DEFAULTS.MAX_CART_ITEMS),
+  quote: orderQuoteSchema.strict(),
+});
+export type CartResponse = z.infer<typeof cartResponseSchema>;
+
+export const orderResponseSchema = z.strictObject({
+  id: z.uuid(),
+  restaurantId: z.string(),
+  status: orderStatusSchema,
+  paymentMethod: paymentMethodSchema,
+  paymentStatus: z.enum(['PENDING', 'SIMULATED_PAID', 'COD_DUE', 'REFUNDED']),
+  createdAt: z.iso.datetime(),
+  address: createAddressSchema.strict(),
+  deliveryInstructions: z.string().nullable(),
+  quote: orderQuoteSchema.strict(),
+  items: z.array(cartLineSchema.extend({ menuItemId: z.string().nullable() })).min(1),
+  timeline: z.array(z.strictObject({ status: orderStatusSchema, at: z.iso.datetime() })),
+});
+export type OrderResponse = z.infer<typeof orderResponseSchema>;

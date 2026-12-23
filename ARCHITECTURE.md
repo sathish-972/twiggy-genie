@@ -97,7 +97,17 @@ The [schema](database/migrations/0001_initial_schema.sql) defines the following 
 - `order_confirmations` binds a user, cart and profile versions, restaurant, address, quote, expiry and optional high-value challenge. Triggers invalidate pending quotes on changes. The API must check ownership and revalidate live state.
 - `orders` references one unique confirmation and a per-user idempotency key. It stores an address snapshot, monetary breakdown and payment state. `order_items` contains immutable snapshots and `order_status_events` supplies a timeline. `audit_logs` records actor, request and source.
 
-## 5. Planned Deployment Architecture (Requires Approval)
+## 5. REST transactions and simulation
+
+The [Phase 3 REST API](docs/API.md) owns all mutations. The Express process validates its environment, assigns request IDs and keeps request bodies, query strings, credentials and tokens out of access logs. A regular access token identifies one active session. An opaque refresh token rotates with every refresh. Only its keyed digest is stored. Evaluation customers have short-lived bearer access and no password or refresh session.
+
+Protected handlers run in a PostgreSQL transaction. Locking the customer first gives requests from the same user a consistent order across API instances. This adds contention for simultaneous reads by that user. Other customers can proceed independently. On placement the service checks for a matching retry, locks the confirmation and cart, and reads live catalog rows under shared locks. It compares each line and the full quote before consuming the confirmation. A failed write rolls back consumption, order snapshots, events and cart changes together.
+
+An extra one-time challenge protects high-value checkout. The future MCP and Genie clients must wait for explicit user approval before submitting it. Request fields cannot assert approval. The service rechecks eligibility even when an API caller bypasses the catalog search.
+
+At the scale of the six-city dataset, PostgreSQL narrows the catalog by city and the service filters dishes with shared safety and pricing functions. The simulator calculates elapsed minutes at order access time and persists intermediate timeline events. A future G3 push client will need a periodic status read or a background worker to deliver updates while the chat is idle.
+
+## 6. Planned Deployment Architecture (Requires Approval)
 
 - **Vercel:** `apps/web` (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_MCP_URL`, server-side `GOOGLE_GENERATIVE_AI_API_KEY`).
 - **Railway (Service 1):** `apps/api` (port from `PORT` env, `DATABASE_URL`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`).

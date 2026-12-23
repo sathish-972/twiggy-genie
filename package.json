@@ -34,9 +34,11 @@
     "db:generate-seed": "tsx database/seed/generate-seed.ts",
     "db:migrate": "tsx database/seed/run-migrations.ts",
     "db:seed": "tsx database/seed/run-seed.ts",
+    "db:verify": "tsx database/seed/verify-official.ts",
     "clean": "node -e \"const fs=require('fs'); for (const p of ['packages/shared/dist','apps/api/dist','apps/mcp/dist','apps/web/.next']) fs.rmSync(p,{recursive:true,force:true});\""
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.6.4",
     "@playwright/test": "^1.66.1",
     "@types/node": "^24.0.0",
     "concurrently": "^10.1.0",

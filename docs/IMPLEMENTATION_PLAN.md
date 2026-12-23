@@ -21,7 +21,7 @@
 | --- | --- | --- | --- |
 | **0** | Repo Initialization | Monorepo structure, root docs, configs, initial dependencies, compile/test stubs, implementation plan | `typecheck`, `lint`, `build`, `test` pass *(done)* |
 | **1** | Shared Domain Contracts & Import Pipeline | `packages/shared` Zod schemas with exact public diet values (`veg`, `jain`, `eggetarian`, `nonveg`), internal dish mapping, server-generated `confirmationId` contract (expiry, single-use, ownership, cart-version, price-binding, extra confirmation > ₹2,000), tri-state allergens, required endpoints/8 MCP tool names, JSON/CSV importer, separated `data/synthetic/` vs `data/official/` | Contracts and official import verified locally |
-| **2** | Database Schema & Deterministic Seed | PostgreSQL migrations, indexes, RLS baseline, transaction reference, separate synthetic and official seeds | Local SQL verified, hosted DB pending |
+| **2** | Database Schema & Deterministic Seed | PostgreSQL migrations, indexes, RLS baseline, transaction reference, separate synthetic and official seeds | Verified locally and on Supabase development |
 | **3** | Core Auth & Backend API (`apps/api`) | JWT + refresh token rotation + bcrypt auth, RBAC & strict user ownership middleware, Helmet/CORS/rate limiting, restaurant/menu search & filters, addresses, cart engine (single-restaurant enforcement), order placement (transactional + idempotency key + server-side totals), order tracking, audit logs | API unit + integration + IDOR/ownership security tests pass |
 | **4** | Official MCP Server (`apps/mcp`) | Streamable HTTP at `/mcp`, Host/Origin validation, per-user Bearer auth forwarding, the eight required tools in M3, untrusted data separation | Contract, security and real-client tests pass |
 | **5** | Genie Web Application (`apps/web`) | Next.js App Router storefront (browse, search, dietary/spice/budget filters, restaurant detail, customization modal), auth pages, persistent cart drawer, checkout with idempotency key & live server quote, order history & live status timeline, shadcn/ui component primitives, accessible dark/light polished UI | Component checks + `next build` + responsive visual verification |
@@ -52,9 +52,9 @@
 
 ### Phase 3 — Backend API (`apps/api`, port `4000`)
 
-**Takeover audit, 21 December 2026.** Only Express startup, port resolution, Helmet, environment-based CORS, a 1 MB JSON parser and `GET /health` exist. Two bootstrap tests cover construction and default port. Dependencies, shared contracts and database triggers are present. No authentication or commerce handler is registered.
+**23 December 2026.** The [REST implementation](API.md) builds on the existing Express bootstrap and shared contracts. See [AI usage and validation](../AI_USAGE.md) for the scope of live and local testing. Order transitions are computed from elapsed time on access. Direct API calls support the two-step high-value flow. The Genie approval dialogue and MCP tools belong to later phases.
 
-Remaining work, in dependency order:
+Phase 3 implementation and verification checklist
 
 1. **API foundation** — Validate environment settings, initialize a PostgreSQL connection pool and parameterized transaction helpers, constrain CORS, issue request IDs, redact structured logs, limit global and auth/eval traffic, validate request bodies, queries and parameters, and centralize JSON error handling. Finish strict cart and order response schemas.
 2. **M1 authentication** — Implement `/api/v1/auth` register, login, refresh, logout and me. Hash passwords with configurable bcrypt rounds, verify JWT signature, issuer, audience and expiration, rotate hashed refresh tokens, revoke on logout, and enforce roles and per-user ownership.
@@ -116,6 +116,6 @@ Keep the existing plans for a budget combo helper, live reorder, an MCP connecti
 
 ## Dependencies and approvals
 
-The [official brief](../PROBLEM_STATEMENT.md) and [v1 files](DATA_IMPORT.md) are available. Local embedded PostgreSQL verified the migrations and seed. Hosted database testing requires local configuration. Preserve the original profile and restaurant data for intent #6 despite its missing restaurant name.
+The [official brief](../PROBLEM_STATEMENT.md) and [v1 files](DATA_IMPORT.md) are available. The development database was migrated and seeded with official data only. Preserve the original profile and restaurant data for intent #6 despite its missing restaurant name.
 
-Phase 3 was approved previously. Report the takeover findings before continuing implementation. Obtain explicit approval before advancing to subsequent phases, pushing, deploying or enabling paid services.
+Phase 3 was approved after database verification. Obtain explicit approval before advancing to subsequent phases, pushing, deploying or enabling paid services.

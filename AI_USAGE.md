@@ -99,3 +99,36 @@ This file transparently documents how AI tools were used during development, wha
 - Reviewed the [Round 2 rules](https://acciojob.com/aiopen/rules), the organizer README, the participant brief and [AccioJob terms](https://acciojob.com/terms-and-conditions). Public redistribution permission for the dataset was unclear. Excluded the originals, direct download URL, generated catalogs, import reports and seed SQL. Kept the importer, schemas, migrations, seed generator and synthetic fixtures. Expanded ignore rules for local credentials, authentication state and generated files.
 - Checked the Git index for excluded paths and duplicate copies of all 12 local data and SQL artifacts. Verified that the public workflow does not depend on generated files. Seed tests compare generated SQL to the previously verified SHA-256 digests.
 - With the local dataset, typecheck, lint and build passed, all 35 Vitest tests passed and `npm run test:official` regenerated the official outputs and passed its seven checks. An export of the staged files using the existing installed dependencies passed typecheck and 28 tests, with seven organizer-data tests explicitly skipped. No production or hosted services were used.
+
+---
+
+## Entry 006 — Supabase development database and Phase 3
+
+**23 December 2026 · OpenAI Codex**
+
+- Moved a locally configured database value from the unstaged template into the ignored root environment file. Restored the committed template. Configured certificate verification with the Supabase root CA and generated independent local API signing and refresh secrets. No credential values were printed. Checked all 79 Git-visible files against local connection and authentication values. No matches were found.
+- The owner confirmed that the configured URL belonged to the intended development project. A read-only preflight found an empty public schema on PostgreSQL 17. Reviewed the migration and seed runners. Added migration 0004 for RLS on catalog and ledger tables, browser grant removal and invoker security on the active-confirmations view. Made the migration batch atomic, suppressed raw connection errors and required an explicit seed target.
+- Ran `npm run db:migrate` with four migrations, `npm run test:official` with seven passing checks and `npm run db:seed -- official`. Only the official catalog was seeded on Supabase. Two read-only `npm run db:verify` checks confirmed TLS, 14 RLS tables, no browser grants on the project relations, 121 validated constraints, 22 named indexes and 12 enabled triggers. Each source field matched across 120 restaurants and 3,000 dishes. Each menu contained 25 dishes. The built API pool read all 3,000 dishes over TLS. Two read-only sessions demonstrated transaction advisory lock exclusion and release on rollback.
+- Implemented authentication, session rotation, fresh evaluation customers, profiles and addresses, catalog search and ETA, guarded carts and coupons, preview and checkout, order timelines, cancellation and reorder. Added response schemas, [REST usage](docs/API.md), deployment considerations and test coverage. The simulator advances on access using elapsed database time. The estimate assumes 25 km/h straight-line travel.
+- Added PGlite 0.6.4 as a development dependency for disposable API tests. Separate in-memory databases exercise synthetic cases and an official checkout. The first run exposed an incorrect order-item parameter count and a malformed missing-expiry test. A later run exposed incorrect error handling for a referenced address. Fixed all three and reran the suite. `npm run test -- --maxWorkers=1 --testTimeout=30000` passed all 46 tests across seven files. Lint and the full build passed.
+- The final `npm run typecheck` passed for the workspaces and tool scripts. The simultaneous HTTP retry test uses a single in-memory PostgreSQL connection. Hosted API writes and multi-connection order races were not exercised. No MCP implementation, real MCP client test, Playwright run, M6 run, deployment, push or additional commit was performed.
+
+---
+
+## Entry 007 — Public repository preflight
+
+**23 December 2026 · OpenAI Codex**
+
+- Checked Git status, history and object connectivity. Reviewed all 68 committed paths and 66 distinct file contents on `main`. The credential scanner flagged template placeholders, a validation test, dependency names, SQL identifiers and a TypeScript option. No real credentials or copies of the 12 local catalog and seed artifacts were identified in the commit.
+- Verified that the requested GitHub repository was public and initially empty. Confirmed that the local commit contains both root documentation files. Flagged the commit’s personal author and committer address before publication. Kept all Phase 3 work unstaged.
+
+---
+
+## Entry 008 — Git identity and Phase 3 release checks
+
+**23 December 2026 · OpenAI Codex**
+
+- Configured the repository-local GitHub noreply address at the owner’s request. Replaced only the unpublished initial commit’s two email fields. A byte comparison verified that the author and committer names, original timestamps and offsets, tree and message were preserved. Verified checksums for all 24 pending Phase 3 files before and after the metadata change.
+- Configured the requested GitHub origin. Repeated the credential and dataset checks for the corrected commit and the pending changes. No private address, real credentials or organizer dataset copies were found. The initial push required GitHub sign-in.
+- Repeated typecheck, lint, the production build and the full single-worker Vitest suite. All commands passed, including 46 tests across seven files. Git connectivity and whitespace checks passed.
+- After GitHub sign-in, verified the authenticated account, repository ownership and write access. Corrected the unpublished commit’s noreply ID with the owner’s approval. The original timestamps, message and tree stayed identical. GitHub attributed both author and committer to the repository owner after the initial push. Anonymous reads of README.md and ARCHITECTURE.md returned HTTP 200 and matched the initial commit byte for byte.

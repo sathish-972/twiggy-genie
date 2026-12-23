@@ -2,7 +2,7 @@
 
 An AI-powered food delivery platform that lets users discover food, manage carts, and place orders through **any MCP-compatible AI assistant** (Streamable HTTP) and through our own **Genie web application** (Next.js + Gemini via Vercel AI SDK).
 
-> **Status as of 21 December 2026** — Shared contracts, dataset import, migrations and deterministic seeds are implemented. The official catalog was verified with local embedded PostgreSQL. Hosted Supabase is unverified. The API has a health route and bootstrap middleware. Authentication, commerce routes, MCP tools and Genie are pending. See the [Phase 3 checklist](./docs/IMPLEMENTATION_PLAN.md#phase-3--backend-api-appsapi-port-4000).
+> **23 December 2026** — The Supabase development database contains 120 official restaurants and 3,000 official dishes. The [REST API](docs/API.md) implements authentication, profile and addresses, search, carts, confirmed checkout and simulated order tracking. MCP tools, Genie, the web ordering flow, bonus features and M6 evaluations remain planned.
 
 ## Monorepo Structure
 
@@ -55,14 +55,14 @@ twiggy-genie/
 
 ## Getting Started
 
-The repository includes synthetic fixtures. The original competition dataset and generated outputs stay local. With no official inputs, `npm test` runs the independent suite and explicitly skips the seven dataset checks. Authorized participants can follow the [dataset setup](docs/DATA_IMPORT.md) and run `npm run test:official` to rebuild the catalog and seed and run those checks.
+The repository includes synthetic fixtures. The original competition dataset and generated outputs stay local. With no official inputs, `npm test` skips the seven dataset checks and one official checkout test. Authorized participants can follow the [dataset setup](docs/DATA_IMPORT.md) and run `npm run test:official` to rebuild the catalog and seed and check the files.
 
 1. **Prerequisites:** Node.js `>=22` (verified with `v24.11.0`), npm `>=10`.
 2. **Copy env template:**
    ```bash
    cp .env.example .env
    ```
-   Fill in local secrets (never commit `.env`).
+   Skip the copy if `.env` already exists. Configure DATABASE_URL with verified TLS. Generate separate random values for JWT_SECRET and JWT_REFRESH_SECRET with at least 32 characters each. Never commit `.env`.
 3. **Install dependencies:**
    ```bash
    npm install
@@ -71,7 +71,7 @@ The repository includes synthetic fixtures. The original competition dataset and
    ```bash
    npm run build
    ```
-5. **Run all services in development:**
+5. Follow the [database instructions](docs/DATABASE.md) to migrate and seed your chosen catalog. **Run all services in development**
    ```bash
    npm run dev
    ```
@@ -93,16 +93,21 @@ The repository includes synthetic fixtures. The original competition dataset and
 | `npm run import:official` | Build shared contracts, cross-check the organizer files and normalize 120 restaurants and 3,000 dishes |
 | `npm run db:generate-seed -- official` | Generate the official PostgreSQL seed offline |
 | `npm run db:generate-seed` | Generate the separate synthetic development seed |
+| `npm run db:migrate` | Apply pending migrations as a transaction |
+| `npm run db:seed -- official` | Apply the generated official catalog |
+| `npm run db:verify` | Compare the live Supabase schema and catalog with the local originals in a read-only transaction |
 
 ## Test access and evaluation status
 
-**Planned contract.** The token route has no handler yet. `POST /mcp` currently returns 501. There is no working test login. Once the API and MCP implementations are available, request a fresh test account from the API with this profile.
+Each call to `POST /api/eval/token` creates a fresh isolated account with a default address. For a regular login, register a new customer using the [authentication routes](docs/API.md). There are no shared test passwords. With the API running, this shell example keeps the bearer token out of terminal output.
 
 ```sh
-curl -X POST http://localhost:4000/api/eval/token -H "Content-Type: application/json" -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}'
+TOKEN=$(curl -fsS -X POST http://localhost:4000/api/eval/token -H "Content-Type: application/json" -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}' | node -pe 'JSON.parse(require("node:fs").readFileSync(0,"utf8")).token')
+printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -fsS -H @- http://localhost:4000/api/v1/cart
+unset TOKEN
 ```
 
-Use the returned `token` as the per-user bearer token in your Streamable HTTP client at `http://localhost:4001/mcp`. Keep tokens private. The required tools are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order` and `cancel_order`.
+The token works on protected API routes. Phase 4 will forward the same per-user bearer token through Streamable HTTP at `http://localhost:4001/mcp`. The current MCP stub returns 501. The required tools are `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order` and `cancel_order`.
 
 All 40 supplied intent profiles validate offline. **M6 has not run.** Report success, constraint violations, average tool calls, latency and cost here after running at least 25 sample intents end to end. See the [official data audit](./docs/DATA_IMPORT.md) and [database instructions](./docs/DATABASE.md).
 
