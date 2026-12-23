@@ -76,6 +76,7 @@ The [gateway and ordering workflow](../README.md#connect-an-mcp-client) are impl
 - Mark all catalog text as untrusted. Return an itemized summary and server confirmation ID from `preview_order`. Require that unexpired ID and backend idempotency protection for `place_order`. Verify real-client use and negative paths.
 
 ### Phase 5 — Web Storefront (`apps/web`, port `3000`)
+- **Verified locally on 23 December 2026.** All 57 Vitest checks and five Playwright scenarios passed. See [validation details](../README.md#evaluation-status). The Genie workspace supports direct MCP keyword search and manual checkout. Model-driven conversation remains in Phase 6.
 - Clean, modern food-delivery UX built with Next.js App Router, Tailwind CSS v4, and shadcn/ui component architecture.
 - Views:
   - `/` — Landing + featured restaurants, dietary quick chips, search, Genie prompt starter pills
@@ -113,10 +114,10 @@ The [gateway and ordering workflow](../README.md#connect-an-mcp-client) are impl
 - Group ordering through a shared invitation link with controlled cart access and owner-only checkout.
 - Time-of-day and weather-based recommendations that respect diet, allergies, budget and opening constraints.
 
-Keep the existing plans for a budget combo helper, live reorder, an MCP connection page, OpenAPI documentation, audit attribution and deterministic mock payments. Price checks, dietary protection and the status simulator belong to the core backend.
+The storefront supports reorder and includes an MCP connection page. A budget combo helper, OpenAPI documentation and audit attribution remain planned. Price checks, dietary protection, simulated payment and the status simulator belong to the core backend.
 
 ## Dependencies and approvals
 
 The [official brief](../PROBLEM_STATEMENT.md) and [v1 files](DATA_IMPORT.md) are available. The development database was migrated and seeded with official data only. Preserve the original profile and restaurant data for intent #6 despite its missing restaurant name.
 
-Phase 4 and its validated GitHub publication were approved. Obtain explicit approval before advancing to Phase 5, deploying or enabling paid services.
+Phase 5 and its validated GitHub publication were approved. The storefront and direct MCP search are described in the [usage guide](../README.md#use-the-storefront). Voice and shared carts remain pending. Obtain explicit approval before Phase 6, deployment or paid services.

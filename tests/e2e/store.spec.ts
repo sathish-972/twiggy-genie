@@ -1,0 +1,198 @@
+/// <reference lib="dom" />
+import { randomUUID } from 'node:crypto';
+import { test, expect, type Page } from '@playwright/test';
+
+const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
+const link = (page: Page, name: string) => page.getByRole('link', { name, exact: true });
+const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
+const fits = async (page: Page) =>
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+async function shot(page: Page, name: string) {
+  if (process.env.TWIGGY_SCREENSHOTS) await page.screenshot({ path: 'tmp/' + name + '.png' });
+}
+
+async function account(page: Page) {
+  const email = randomUUID() + '@example.test';
+  const password = randomUUID();
+  await page.goto('/register');
+  await page.getByLabel('Your name').fill('Test Diner');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  const registered = page.waitForResponse((r) => r.url().endsWith('/auth/register'));
+  await button(page, 'Create account').click();
+  const res = await registered;
+  expect(res.ok()).toBeTruthy();
+  await expect(heading(page, 'Make it yours')).toBeVisible();
+  const cookies = (await page.context().cookies()).filter((c) => c.name.startsWith('twiggy-'));
+  expect(cookies.length).toBe(2);
+  expect(cookies.every((c) => c.httpOnly && c.sameSite === 'Strict')).toBeTruthy();
+  await page.getByRole('combobox', { name: 'Diet' }).selectOption('veg');
+  await page.getByRole('checkbox', { name: 'peanut', exact: true }).check();
+  await button(page, 'Save and continue').click();
+  await expect(heading(page, 'Top picks in Bengaluru')).toBeVisible();
+  return { email, password };
+}
+test('Registration, login, discovery, cart edits, checkout, tracking and history', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await page.goto('/');
+  await expect(heading(page, 'What are you craving?')).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await shot(page, 'landing');
+  const { email, password } = await account(page);
+  await link(page, 'My profile').click();
+  await expect(page.getByRole('checkbox', { name: 'peanut' })).toBeChecked();
+  await button(page, 'Log out').click();
+  await link(page, 'Log in').click();
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(password);
+  await button(page, 'Log in').click();
+  await expect(heading(page, 'Top picks in Bengaluru')).toBeVisible();
+  await page.getByLabel('Search for a dish or restaurant').fill('Chinese');
+  await button(page, 'Search').click();
+  await expect(heading(page, 'Explore restaurants')).toBeVisible();
+  await page.getByRole('combobox', { name: 'Cuisine' }).selectOption('Chinese');
+  await button(page, 'Open now').click();
+  await expect(button(page, 'Open now')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(/of \d+ restaurants/)).toBeVisible();
+  await shot(page, 'restaurants');
+  const first = page.locator('a[href^="/restaurants/"]').first();
+  await expect(first).toContainText('Chinese');
+  await first.click();
+  await expect(heading(page, 'Menu')).toBeVisible();
+  await expect(page.locator('article').first()).not.toContainText(/non veg|peanut/i);
+  await shot(page, 'menu');
+  await button(page, 'Add').first().click();
+  await page.getByRole('button', { name: /^Increase / }).click();
+  await expect(page.getByLabel('Cart, 2 items')).toBeVisible();
+  await link(page, 'Swap').click();
+  await button(page, 'Replace').nth(1).click();
+  await button(page, 'Confirm replacement').click();
+  await expect(heading(page, 'Shopping cart')).toBeVisible();
+  await page.getByRole('button', { name: /^Decrease / }).click();
+  await expect(page.getByLabel('Cart, 1 items')).toBeVisible();
+  await link(page, 'Checkout').click();
+  await button(page, 'Add address').click();
+  await page.getByLabel('Street address').fill('1 Test Street');
+  await page.getByLabel('PIN code').fill('560001');
+  await button(page, 'Save address').click();
+  await expect(page.getByText(/1 Test Street/)).toBeVisible();
+  await button(page, 'Review order').click();
+  await expect(heading(page, 'Confirm your order')).toBeVisible();
+  await button(page, 'Yes, place order').click();
+  await expect(heading(page, 'Order confirmed')).toBeVisible();
+  await expect(page.getByText('placed', { exact: true }).first()).toBeVisible();
+  await link(page, 'Order history').click();
+  await page.locator('a[href^="/orders/"]').first().click();
+  await expect(heading(page, 'Track order')).toBeVisible();
+  page.once('dialog', (dialog) => dialog.accept());
+  await button(page, 'Cancel order').click();
+  await expect(heading(page, 'Order cancelled')).toBeVisible();
+  await button(page, 'Reorder').click();
+  await expect(heading(page, 'Shopping cart')).toBeVisible();
+  await page.getByRole('button', { name: /^Remove / }).click();
+  await expect(heading(page, 'Your cart is empty')).toBeVisible();
+});
+test('Mobile and tablet layouts, live MCP trace, mobile cart and high-value approval', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await shot(page, 'mobile');
+  await fits(page);
+  await account(page);
+  await button(page, 'Open navigation').click();
+  await link(page, 'Genie').click();
+  await button(page, 'Chinese').click();
+  await page.locator('summary').filter({ hasText: 'search_restaurants' }).click();
+  await expect(page.getByText(/Time includes network/)).toBeVisible();
+  await fits(page);
+  await page.locator('main a[href^="/restaurants/"]').first().click();
+  await button(page, 'Add').first().click();
+  await fits(page);
+  await page.getByRole('link', { name: /View cart ·/ }).click();
+  await expect(heading(page, 'Shopping cart')).toBeVisible();
+  await fits(page);
+  await button(page, 'Open navigation').click();
+  await link(page, 'Genie').click();
+  await button(page, 'Open live cart').click();
+  await expect(page.getByRole('dialog').getByRole('link', { name: 'Checkout' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.setViewportSize({ width: 810, height: 1080 });
+  await fits(page);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.getByText('Chinese', { exact: true }).first()).toBeVisible();
+  await shot(page, 'genie');
+  const cart = await page.evaluate(async () => {
+    const url = '/api/shop/cart';
+    const item = (await (await fetch(url)).json()).items[0];
+    const res = await fetch(url + '/items/' + item.id, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ quantity: 20 }),
+    });
+    return (await res.json()).quote.totalPaise;
+  });
+  expect(cart).toBeGreaterThan(200000);
+  await page.goto('/checkout');
+  await button(page, 'Add address').click();
+  await page.getByLabel('Street address').fill('1 Test Street');
+  await page.getByLabel('PIN code').fill('560001');
+  await button(page, 'Save address').click();
+  await expect(page.getByText(/1 Test Street/)).toBeVisible();
+  await button(page, 'Review order').click();
+  let placements = 0;
+  page.on('request', (req) => {
+    if (req.url().endsWith('/shop/orders') && req.method() === 'POST') placements++;
+  });
+  await button(page, 'Yes, continue').click();
+  await expect(page.getByText(/above ₹2,000/)).toBeVisible();
+  expect(placements).toBe(0);
+  await page.getByRole('button', { name: /Approve .*place order/ }).click();
+  await expect(heading(page, 'Order confirmed')).toBeVisible();
+  expect(placements).toBe(1);
+});
+
+test('Closed restaurant, saved budget, no results and narrow-screen navigation', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await account(page);
+  await fits(page);
+  await page.goto('/restaurants');
+  const closed = page.locator('main a').filter({ hasText: 'Closed' }).first();
+  await expect(closed).toBeVisible();
+  await fits(page);
+  await closed.click();
+  await expect(page.getByText('Closed · Ordering unavailable')).toBeVisible();
+  await expect(button(page, 'Closed').first()).toBeDisabled();
+  await expect(button(page, 'Add')).toHaveCount(0);
+  await page.goto('/profile');
+  await page.getByRole('spinbutton', { name: /Order budget/ }).fill('1');
+  await button(page, 'Save preferences').click();
+  await expect(page.getByText('Preferences saved.')).toBeVisible();
+  await page.goto('/restaurants');
+  await expect(heading(page, 'No restaurants match')).toBeVisible();
+});
+
+test('Cookie refresh, cross-origin rejection and access boundaries', async ({ page, context }) => {
+  await account(page);
+  const refreshed = await page.request.post('/api/shop/auth/refresh', {
+    headers: { Origin: 'http://127.0.0.1:3210' },
+    data: {},
+  });
+  expect(refreshed.ok()).toBeTruthy();
+  const keys = Object.keys(await refreshed.json());
+  expect(keys).not.toContain('accessToken');
+  expect(keys).not.toContain('refreshToken');
+  await context.clearCookies({ name: 'twiggy-access' });
+  await page.reload();
+  await expect(heading(page, 'Top picks in Bengaluru')).toBeVisible();
+  const forged = await page.request.post('/api/shop/auth/logout', {
+    headers: { Origin: 'https://invalid.example' },
+    data: {},
+  });
+  expect(forged.status()).toBe(403);
+  expect((await page.request.get('/api/shop/auth/me')).status()).toBe(200);
+  expect((await page.request.get('/api/shop/eval/token')).status()).toBe(404);
+  expect((await page.request.get('/api/shop/tools/place_order')).status()).toBe(404);
+});

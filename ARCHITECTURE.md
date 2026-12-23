@@ -12,7 +12,7 @@ flowchart LR
     end
 
     subgraph AI_Layer["AI & Protocol Adapters"]
-        GenieAPI["Next.js Route Handler\nGemini + Vercel AI SDK"]
+        GenieAPI["Next.js /api/shop\nSession and MCP keyword search"]
         MCPServer["apps/mcp\nStreamable HTTP /mcp\nPOST /api/eval/token (:4001)"]
     end
 
@@ -28,8 +28,8 @@ flowchart LR
         DB[("Supabase PostgreSQL")]
     end
 
-    WebUI --> GenieAPI
-    WebUI -->|REST + JWT| API
+    WebUI -->|Same origin and HttpOnly cookies| GenieAPI
+    GenieAPI -->|REST + JWT| API
     GenieAPI -->|Streamable HTTP + user JWT| MCPServer
     ExtAI -->|Streamable HTTP + Bearer JWT| MCPServer
     MCPServer -->|Verify bearer and delegate REST| API
@@ -122,9 +122,19 @@ Cart edits and reorder are actions of `add_to_cart`. Replacement runs inside one
 
 **Verified locally on 23 December 2026.** The official SDK client and MCP Inspector CLI 2.20.0 each exercised all eight tools through the gateway. Inspector placed, tracked and cancelled a simulated order from a separate in-memory copy of the official dataset. The compiled services also accepted a configured external Host and Origin in a loopback proxy simulation. All 57 tests passed. The concurrency check used two real clients and one embedded database connection. A hosted TLS endpoint, a reverse proxy and competing PostgreSQL connections remain deployment checks.
 
-## 7. Planned Deployment Architecture (Requires Approval)
+## 7. Storefront and session boundary
 
-- **Vercel:** `apps/web` (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_MCP_URL`, server-side `GOOGLE_GENERATIVE_AI_API_KEY`).
+Next.js App Router serves the public landing page and authenticated views. The browser sends same-origin requests to a method and path allowlist under `/api/shop`. The handler restricts upstream origins, rejects redirects, checks the origin and JSON content type on writes, and returns uncached responses. On login, registration and rotation, it projects the public profile and puts both credentials in HttpOnly, Strict cookies scoped to the handler path. HTTPS sets Secure. The only HTTP exception is loopback development. A shared in-tab refresh request handles access expiry. Login and logout notify other tabs. Authorization and revocation remain in Express.
+
+The storefront waits for server cart responses. A sequence number discards outdated reads. Visible tabs also read the cart on focus and every 15 seconds to pick up edits from external MCP clients. Tracking polls at the same interval. The cost is additional API traffic and a delay before external edits appear. Order placement checks live state regardless of polling. Each preview keeps its confirmation, proof and retry key in component memory. It presents the server quote and waits for consent, then requests separate high-value approval where required. A new preview gets a new key.
+
+The Genie workspace forwards explicit keyword searches to a fresh SDK client for the current bearer. Only `search_restaurants` can be dispatched here. Direct cart controls call REST. Traces show completed searches and end-to-end duration. React renders names as text, discards catalog descriptions from views and never interprets a result as an instruction. No model is connected in Phase 5.
+
+The group view derives a split estimate from a personal cart in integer paise. A future shared cart needs an owner, expiring and revocable invites, membership checks per operation, per-member food constraints and owner-only preview and placement. Sharing an account token would violate isolation.
+
+## 8. Planned Deployment Architecture (Requires Approval)
+
+- **Vercel** runs `apps/web` with server-only `API_BASE_URL` and `MCP_BASE_URL`. Phase 6 will also need server-side model configuration.
 - **Railway (Service 1):** `apps/api` (port from `PORT` env, `DATABASE_URL`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`).
 - **Railway (Service 2)** runs `apps/mcp` with `PORT`, `API_BASE_URL`, `MCP_BASE_URL` and `MCP_ALLOWED_ORIGINS`. Publish both evaluation and MCP paths at the same HTTPS origin. Keep the API signing keys and PostgreSQL URL out of this service.
 - **Supabase:** Managed PostgreSQL database with migrations applied from `database/migrations`.

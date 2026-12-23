@@ -1,19 +1,250 @@
-@import "tailwindcss";
-
-:root {
-  --background: #faf9f7;
-  --foreground: #171717;
-  --card: #ffffff;
-  --card-foreground: #171717;
-  --primary: #ea580c;
-  --primary-foreground: #ffffff;
-  --muted: #f4f1ec;
-  --muted-foreground: #57534e;
-  --border: #e7e5e4;
+@import 'tailwindcss';
+@theme {
+  --color-cream: #fffbf5;
+  --color-ink: #29201c;
+  --color-brand: #ed4d09;
+  --color-accent: #b63604;
+  --color-muted: #6d625a;
+  --color-line: #eae1d8;
+  --font-sans: 'DM Sans Variable', sans-serif;
 }
-
-body {
-  background-color: var(--background);
-  color: var(--foreground);
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+@layer base {
+  body {
+    @apply bg-cream text-ink;
+  }
+  main {
+    min-height: calc(100dvh - 190px);
+  }
+  button,
+  a,
+  summary,
+  select {
+    cursor: pointer;
+  }
+  :focus-visible,
+  label:has(select:focus-visible) {
+    outline: 3px solid #ab470e;
+    outline-offset: 4px;
+  }
+  input,
+  select,
+  textarea {
+    accent-color: #df4500;
+  }
+  h1 {
+    font-weight: 800;
+    line-height: 1.08;
+    font-size: clamp(2rem, 4vw, 3rem);
+    letter-spacing: -0.055em;
+  }
+  h2 {
+    font-weight: 800;
+    line-height: 1.15;
+    font-size: clamp(1.36rem, 2.25vw, 1.9rem);
+    letter-spacing: -0.045em;
+  }
+  h3 {
+    font-weight: 750;
+    line-height: 1.2;
+    font-size: 1.14rem;
+    letter-spacing: -0.02em;
+  }
+  em {
+    font-family: 'Fraunces Variable', serif;
+    color: var(--color-brand);
+    font-weight: 600;
+  }
+  footer a:hover {
+    color: var(--color-accent);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::after,
+    *::before {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+@layer components {
+  .wrap {
+    width: min(88%, 1240px);
+    margin-inline: auto;
+  }
+  .row {
+    @apply flex items-center justify-between gap-2;
+  }
+  .page {
+    @apply py-8 sm:py-12 space-y-6;
+  }
+  .nav-link {
+    @apply flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-bold text-muted hover:text-accent;
+  }
+  .nav-link[aria-current='page'] {
+    @apply bg-orange-100/70 text-accent;
+  }
+  .panel {
+    @apply min-w-0 rounded-3xl border border-line bg-white p-5 sm:p-6;
+    box-shadow: 0 6px 24px #67340006;
+  }
+  .muted {
+    @apply text-sm leading-relaxed text-muted;
+  }
+  .action {
+    @apply inline-flex items-center justify-center gap-1.5 text-sm font-bold text-accent hover:underline;
+  }
+  .field {
+    @apply grid gap-2 text-sm font-bold;
+  }
+  .control {
+    @apply w-full min-w-0 rounded-2xl border border-line bg-white px-4 py-3 text-base font-medium text-ink;
+  }
+  .chip {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-full border border-line bg-white/80 px-3.5 py-2 text-sm font-semibold hover:border-orange-400;
+  }
+  .chip[aria-pressed='true'] {
+    @apply border-orange-500 bg-orange-50 text-accent;
+  }
+  .rating {
+    @apply inline-flex items-center gap-1 rounded-lg bg-green-800 px-2 py-1 text-xs font-bold text-white;
+  }
+  .hero {
+    background: #fff4e8;
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+  }
+  .hero-photo {
+    position: absolute;
+    inset: 0 0 0 42%;
+    z-index: -1;
+    background: center center/cover url(/hero.webp);
+    mask-image: linear-gradient(90deg, transparent, #000 22%);
+  }
+  .intro {
+    width: 49%;
+    padding-block: clamp(46px, 4.5vw, 74px);
+  }
+  .intro h1 {
+    font-size: clamp(3.25rem, 5.76vw, 5.55rem);
+    font-weight: 850;
+    line-height: 1.02;
+    letter-spacing: -0.067em;
+    margin: 20px 0;
+  }
+  .intro h1 em {
+    font-size: 0.955em;
+    letter-spacing: -0.065em;
+  }
+  .hero-search {
+    @apply flex items-center gap-3 rounded-full border border-line bg-white p-2 pl-5;
+    max-width: 514px;
+    box-shadow: 0 8px 24px #7b390d12;
+    margin: 28px 0 18px;
+  }
+  .hero-search:focus-within {
+    outline: 2px solid var(--color-brand);
+  }
+  .hero-search input {
+    outline: none;
+  }
+  .genie-tag {
+    @apply absolute bottom-[9%] left-[53%] flex items-center gap-3 rounded-[22px] border border-white bg-white/95 p-3 pr-5 shadow-xl transition hover:-translate-y-1;
+  }
+  .genie-tag small {
+    @apply block text-xs font-medium text-muted;
+  }
+  .plate {
+    width: 100%;
+    aspect-ratio: 1;
+    background-image: url(/grid.webp);
+    background-size: 400% 200%;
+    mix-blend-mode: multiply;
+    transition: transform 0.3s;
+  }
+  .cuisines {
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: max(106px, 12.5%);
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding-block: 6px;
+  }
+  .cuisines a {
+    @apply flex flex-col items-center gap-3 text-center text-sm font-bold sm:text-base hover:text-accent;
+  }
+  .cuisines a:focus-visible {
+    outline-offset: -2px;
+    border-radius: 20px;
+  }
+  .cuisines .plate {
+    width: 83%;
+  }
+  a:hover .plate {
+    transform: scale(1.05) rotate(-3deg);
+  }
+  .split {
+    @apply grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px];
+  }
+  @media (max-width: 1023px) {
+    .wrap {
+      width: 92%;
+    }
+    .hero-photo {
+      left: 45%;
+    }
+    .intro {
+      width: 55%;
+    }
+    .genie-tag {
+      left: auto;
+      right: 1%;
+    }
+  }
+  @media (max-width: 740px) {
+    .intro {
+      padding: 30px 0 0;
+      width: 100%;
+    }
+    .intro h1 {
+      font-size: clamp(2.7rem, 11.8vw, 4rem);
+      margin: 14px 0;
+    }
+    .hero-photo {
+      inset: auto 0 0;
+      height: clamp(240px, 67vw, 365px);
+      mask-image: linear-gradient(transparent, #000 20%);
+    }
+    .hero {
+      padding-bottom: clamp(226px, 63vw, 350px);
+    }
+    .hero-search {
+      margin: 19px 0 14px;
+    }
+    .genie-tag {
+      bottom: -197px;
+      right: auto;
+      left: 0;
+      transform: scale(0.88);
+      transform-origin: left bottom;
+    }
+    .chip {
+      font-size: 12px;
+      padding: 8px 10px;
+    }
+    header .wrap > a {
+      gap: 3px;
+    }
+    header .wrap > a svg {
+      width: 36px;
+    }
+    .cuisines .plate {
+      width: 87%;
+    }
+    .row > div > button.size-11 {
+      width: 36px;
+      height: 36px;
+    }
+  }
 }

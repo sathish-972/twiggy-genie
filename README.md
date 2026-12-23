@@ -1,8 +1,8 @@
 # Twiggy Genie
 
-An AI-powered food delivery platform that lets users discover food, manage carts, and place orders through **any MCP-compatible AI assistant** (Streamable HTTP) and through our own **Genie web application** (Next.js + Gemini via Vercel AI SDK).
+Find meals that fit your diet, allergens and budget. Order through the Twiggy storefront or connect an external assistant to the authenticated Streamable HTTP MCP server.
 
-> **Phase 4 · 23 December 2026** — The Supabase development database contains 120 official restaurants and 3,000 official dishes. The [REST API](docs/API.md) handles accounts, search, carts, checkout and simulated tracking. The MCP service exposes eight authenticated tools over Streamable HTTP. It has been tested locally. Hosting, Genie, the web ordering flow, bonus features and M6 evaluations remain planned.
+> **Phase 5** — The web storefront uses the [Commerce API](docs/API.md). The Supabase development catalog has 120 official restaurants and 3,000 dishes. The [MCP gateway](#connect-an-mcp-client) exposes all eight tools. Genie supports direct keyword search through MCP. The conversational agent, hosting, bonus integrations and M6 evaluations are pending.
 
 ## Monorepo Structure
 
@@ -98,6 +98,20 @@ The repository includes synthetic fixtures. The original competition dataset and
 | `npm run db:seed -- official` | Apply the generated official catalog |
 | `npm run db:verify` | Compare the live Supabase schema and catalog with the local originals in a read-only transaction |
 
+## Use the storefront
+
+After database setup, run `npm run dev` from the root. Open [Twiggy Genie](http://localhost:3000). Next uses `API_BASE_URL` and `MCP_BASE_URL` on the server. Local defaults are `http://127.0.0.1:4000` and `http://127.0.0.1:4001`. For other origins, set only those origins in the web process or ignored `apps/web/.env.local`. Use HTTPS outside loopback. Keep database and signing credentials in the API.
+
+1. Sign up with a fresh account and choose a city. Set your diet, allergens, spice ceiling and optional order budget. A test token issued by the MCP gateway is for external clients. The storefront uses password login.
+2. Explore restaurants by dish, cuisine, diet, rating, price or ETA. Results respect your profile. Dish prices exclude fees. The server checks the full total against your budget. ETAs fall back to the city centre without address coordinates. Food images are original generated illustrations of cuisines. All ratings, menu items, hours and availability come from the catalog.
+3. Add dishes from one restaurant. Change quantities, remove a line or choose **Swap** to replace it atomically. Changing restaurants requires explicit approval. The coupon form validates codes through the API. The official dataset supplies no coupons.
+4. Add a matching address and review the itemized server quote. Say yes using the confirmation button. Orders above ₹2,000 require a second approval. Previews expire in five minutes. Payments and delivery are simulated. Track, cancel eligible orders or reorder from history.
+5. In [Genie](http://localhost:3000/genie), search a keyword such as Chinese and expand the real `search_restaurants` trace. Searches stay in memory until reload, a profile update or sign-out. The side cart and preview use the same Commerce API as the menu. Natural-language chat, streaming, memory and pushed updates await Phase 6. Voice controls are disabled. [Group order](http://localhost:3000/group) splits a personal cart estimate locally. Invites, shared editing, Hinglish and weather or time suggestions remain planned.
+
+### Browser tests
+
+Install the [official inputs](docs/DATA_IMPORT.md) locally. Run `npm run build`, then `npx playwright install chromium` and `npm run test:e2e`. To use an installed Chrome instead, set `PLAYWRIGHT_CHANNEL=chrome` in your environment. Playwright starts the production web build on loopback port 3210, the real API and MCP gateway on temporary ports, and a disposable migrated PGlite database seeded from the official inputs. It uses fresh test accounts. No hosted account, database or model key is required.
+
 ## Connect an MCP client
 
 Start the API and MCP service together with `npm run dev`, or run `npm run dev:api` and `npm run dev:mcp` in separate terminals after building the shared package. Use **one origin** for the evaluation contract. Locally that is `http://127.0.0.1:4001`. After hosting, replace it with the gateway's HTTPS origin.
@@ -161,6 +175,8 @@ npm run test:inspector
 On Windows x64 with an older Node installation, include `node-win-x64@24.24.0` in the same install command. The script automatically selects that local runtime. The [Inspector CLI](https://github.com/modelcontextprotocol/inspector/blob/main/docs/cli-smoke-testing.md) performs discovery and calls every tool. The script checks the returned schemas, totals, order state and refund.
 
 ## Evaluation status
+
+**Phase 5 validation, 23 December 2026.** Typecheck, lint and all production builds passed. Vitest passed all 57 existing tests across eight files. Playwright passed 5/5 in Chrome against the production frontend and an isolated official catalog. Coverage included registration, onboarding, sign-in, filters, closed restaurants, budget limits, menu browsing, cart quantity and replacement, confirmation, high-value approval, tracking, history, cancellation, reorder, live MCP search and session boundaries. The tests checked layouts at 320, 390, 810 and 1440 pixels. No hosted deployment or real payment was tested.
 
 **Phase 4 validation, 23 December 2026.** Typecheck, lint and production builds passed. Vitest passed 57/57 tests across eight files, including all 46 existing tests. The official SDK client exercised all eight tools over loopback HTTP. Inspector CLI 2.20.0 also passed 8/8 on an isolated copy of the official dataset. The SDK suite checked all eight injection descriptions, authentication, user isolation, dietary and budget traps, expiry, replay and concurrent placement. The concurrency test used separate HTTP clients with a single PGlite connection. Hosted multi-connection races and deployment remain untested.
 
