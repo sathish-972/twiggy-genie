@@ -132,3 +132,16 @@ This file transparently documents how AI tools were used during development, wha
 - Configured the requested GitHub origin. Repeated the credential and dataset checks for the corrected commit and the pending changes. No private address, real credentials or organizer dataset copies were found. The initial push required GitHub sign-in.
 - Repeated typecheck, lint, the production build and the full single-worker Vitest suite. All commands passed, including 46 tests across seven files. Git connectivity and whitespace checks passed.
 - After GitHub sign-in, verified the authenticated account, repository ownership and write access. Corrected the unpublished commit’s noreply ID with the owner’s approval. The original timestamps, message and tree stayed identical. GitHub attributed both author and committer to the repository owner after the initial push. Anonymous reads of README.md and ARCHITECTURE.md returned HTTP 200 and matched the initial commit byte for byte.
+
+---
+
+## Entry 009 — Phase 4 MCP server
+
+**23 December 2026 · OpenAI Codex**
+
+- Verified the installed official TypeScript SDK v2 interfaces. Implemented the [Streamable HTTP gateway and eight-tool ordering workflow](README.md#connect-an-mcp-client). Both `POST /api/eval/token` and `/mcp` share the gateway origin. The Commerce API validates bearer sessions and enforces ownership. Added Host and Origin validation, strict typed inputs, restricted output fields and untrusted catalog text handling.
+- Shared the search schema, added transactional line replacement and allowed a separately approved high-value challenge to be verified inside placement. Preserved the existing confirmation route and all previous tests. Extracted the existing isolated database setup for reuse.
+- Added 11 SDK integration tests. The suite exercised fresh customers, invalid and revoked credentials, cross-user access, all eight organizer injection descriptions, diet, allergens, budgets, closed restaurants, atomic edits, price drift, high-value verification, expiry, replay, duplicate retries and competing placements.
+- Used the official Inspector CLI 2.20.0 with Node 24.24.0 under ignored temporary storage. The first harness run looked for tools at the top level. Corrected the reader to unwrap Inspector's JSON result envelope. Final `npm run test:inspector` verified eight typed tool definitions and passed all eight calls, ending with cancellation and a simulated refund on the isolated official catalog.
+- `npm run typecheck`, `npm run lint`, `npm run test -- --maxWorkers=1 --testTimeout=30000` and `npm run build` exited 0. Vitest passed 57/57 tests in eight files. A separate check of the compiled API and MCP services verified the common origin with a simulated proxy Host and Origin, plus SDK discovery.
+- Testing used loopback HTTP with disposable PGlite databases. Concurrent requests came from separate clients sharing one database connection. No hosted API writes, public deployment, real-client GUI session, Playwright run or M6 evaluation was performed in Phase 4.

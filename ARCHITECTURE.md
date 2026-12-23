@@ -13,7 +13,7 @@ flowchart LR
 
     subgraph AI_Layer["AI & Protocol Adapters"]
         GenieAPI["Next.js Route Handler\nGemini + Vercel AI SDK"]
-        MCPServer["apps/mcp\nMCP TypeScript SDK\nStreamable HTTP (:4001/mcp)"]
+        MCPServer["apps/mcp\nStreamable HTTP /mcp\nPOST /api/eval/token (:4001)"]
     end
 
     subgraph Core["Authoritative Backend"]
@@ -32,7 +32,8 @@ flowchart LR
     WebUI -->|REST + JWT| API
     GenieAPI -->|Streamable HTTP + user JWT| MCPServer
     ExtAI -->|Streamable HTTP + Bearer JWT| MCPServer
-    MCPServer -->|REST + user JWT| API
+    MCPServer -->|Verify bearer and delegate REST| API
+    MCPServer -->|Create fresh evaluation profile| API
     API -->|Parameterized SQL| DB
 
     WebUI -.-> SharedPkg
@@ -103,13 +104,27 @@ The [Phase 3 REST API](docs/API.md) owns all mutations. The Express process vali
 
 Protected handlers run in a PostgreSQL transaction. Locking the customer first gives requests from the same user a consistent order across API instances. This adds contention for simultaneous reads by that user. Other customers can proceed independently. On placement the service checks for a matching retry, locks the confirmation and cart, and reads live catalog rows under shared locks. It compares each line and the full quote before consuming the confirmation. A failed write rolls back consumption, order snapshots, events and cart changes together.
 
-An extra one-time challenge protects high-value checkout. The future MCP and Genie clients must wait for explicit user approval before submitting it. Request fields cannot assert approval. The service rechecks eligibility even when an API caller bypasses the catalog search.
+An extra one-time challenge protects high-value checkout. MCP clients and the future Genie client must wait for separate user approval before submitting it. The server verifies the challenge digest and cannot verify the words a human spoke. Boolean fields cannot assert approval. The service rechecks eligibility even when an API caller bypasses the catalog search.
 
 At the scale of the six-city dataset, PostgreSQL narrows the catalog by city and the service filters dishes with shared safety and pricing functions. The simulator calculates elapsed minutes at order access time and persists intermediate timeline events. A future G3 push client will need a periodic status read or a background worker to deliver updates while the chat is idle.
 
-## 6. Planned Deployment Architecture (Requires Approval)
+## 6. Phase 4 MCP gateway
+
+The [connection guide and ordering example](README.md#connect-an-mcp-client) use one origin. The gateway accepts the strict evaluation profile and relays it to the existing Commerce API. Only the API creates users and signs tokens. Each HTTP request to `/mcp` checks the caller's bearer against `/api/v1/auth/me` before dispatch, including protocol negotiation and discovery. Only the request's own bearer accompanies the commerce call. The API rechecks live identity, session revocation and ownership in the operation's transaction.
+
+The official [TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk) handles protocol negotiation, typed tool discovery, JSON-RPC and Streamable HTTP. The Node adapter serves a fresh server per exchange with stateless legacy compatibility. There is no user cache, session affinity or shared admin account. Host and browser Origin checks run before parsing application requests. Remote origins require HTTPS. The HTTP client rejects redirects and ignores caller-supplied destination headers.
+
+The extra authentication round trip keeps signing keys in the API and honors immediate logout. It adds latency and consumes an API rate-limit slot. A deployed gateway's users can share an upstream IP quota. Size rate limits and configure trusted ingress before load testing. The REST audit source currently defaults to web. Authenticated channel attribution remains future work.
+
+Each tool has a strict input contract and a projected output schema. Catalog descriptions, notes, address snapshots and upstream error details stay out of both output channels. Display names and cuisines are delimited as untrusted strings. Suspicious labels are withheld. The gateway selects the REST route exclusively from typed actions and constrained IDs. No catalog string can issue a call, authorize an order or overwrite a price.
+
+Cart edits and reorder are actions of `add_to_cart`. Replacement runs inside one customer transaction, so a failed safety or price check restores the previous line and its version. The API checks idempotency before verifying the optional high-value proof. Verification, preview consumption and order writes share a transaction. A price change rolls back approval too. A duplicate retry with the original key returns the existing order. A different key cannot reuse a consumed confirmation.
+
+**Verified locally on 23 December 2026.** The official SDK client and MCP Inspector CLI 2.20.0 each exercised all eight tools through the gateway. Inspector placed, tracked and cancelled a simulated order from a separate in-memory copy of the official dataset. The compiled services also accepted a configured external Host and Origin in a loopback proxy simulation. All 57 tests passed. The concurrency check used two real clients and one embedded database connection. A hosted TLS endpoint, a reverse proxy and competing PostgreSQL connections remain deployment checks.
+
+## 7. Planned Deployment Architecture (Requires Approval)
 
 - **Vercel:** `apps/web` (`NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_MCP_URL`, server-side `GOOGLE_GENERATIVE_AI_API_KEY`).
 - **Railway (Service 1):** `apps/api` (port from `PORT` env, `DATABASE_URL`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`).
-- **Railway (Service 2):** `apps/mcp` (port from `PORT` env, `API_BASE_URL`, `JWT_SECRET`, `MCP_ALLOWED_ORIGINS`).
+- **Railway (Service 2)** runs `apps/mcp` with `PORT`, `API_BASE_URL`, `MCP_BASE_URL` and `MCP_ALLOWED_ORIGINS`. Publish both evaluation and MCP paths at the same HTTPS origin. Keep the API signing keys and PostgreSQL URL out of this service.
 - **Supabase:** Managed PostgreSQL database with migrations applied from `database/migrations`.

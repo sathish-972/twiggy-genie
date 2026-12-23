@@ -125,6 +125,14 @@ async function place(ctx: Context, input: PlaceOrderInput) {
     return orderDetail(ctx, prior.id);
   }
   const args = [user.id, input.confirmationId];
+  // An MCP client can submit the separate challenge with placement. Verify it
+  // in this transaction after the retry check so failed orders cannot burn it.
+  if (input.highValueChallengeCode) {
+    await confirmHighValue(ctx, {
+      confirmationId: input.confirmationId,
+      highValueChallengeCode: input.highValueChallengeCode,
+    });
+  }
   const {
     rows: [c],
   } = await sql.query(

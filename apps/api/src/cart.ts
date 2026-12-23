@@ -224,6 +224,21 @@ export function mountCart(app: Express, route: Route) {
       return changed(ctx, 'cart.add');
     }),
   );
+  // Removing and adding across two HTTP calls could lose the original on rejection.
+  app.post(
+    base + '/items/:id/replace',
+    route(async (ctx, req) => {
+      const input = add.parse(req.body);
+      const removed = await ctx.sql.query(
+        `DELETE FROM cart_items WHERE id=$2
+         AND cart_id IN (SELECT id FROM carts WHERE user_id=$1) RETURNING id`,
+        [ctx.user.id, uuid.parse(req.params.id)],
+      );
+      requireThat(removed.rows.length, 'NOT_FOUND', 404);
+      await appendItem(ctx, input);
+      return changed(ctx, 'cart.replace');
+    }),
+  );
   app.patch(
     base + '/items/:id',
     route(async (ctx, req) => {

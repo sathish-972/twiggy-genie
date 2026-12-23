@@ -520,6 +520,15 @@ export const catalogSearchQuerySchema = z.object({
 });
 export type CatalogSearchQuery = z.infer<typeof catalogSearchQuerySchema>;
 
+export const commerceSearchSchema = catalogSearchQuerySchema.extend({
+  maxEtaMin: z.number().int().positive().max(720).optional(),
+  minSpice: z.number().int().min(0).max(5).optional(),
+  maxSpice: z.number().int().min(0).max(5).optional(),
+  minPricePaise: z.number().int().nonnegative().optional(),
+  addressId: z.uuid().optional(),
+  sortBy: z.enum([...catalogSearchQuerySchema.shape.sortBy.unwrap().options, 'eta_asc']).default('relevance'),
+}).strict();
+
 export const SPICE_RANK: Record<SpiceLevel, number> = {
   none: 0,
   mild: 1,
@@ -788,6 +797,7 @@ export const placeOrderSchema = z
   .object({
     confirmationId: z.string().trim().min(16).max(128),
     idempotencyKey: z.string().trim().min(8).max(128),
+    highValueChallengeCode: confirmHighValueSchema.shape.highValueChallengeCode.optional(),
     paymentMethod: paymentMethodSchema.default('MOCK_UPI'),
     deliveryInstructions: z.string().trim().max(300).optional(),
     source: auditSourceSchema.default('web'),

@@ -26,6 +26,7 @@
     "lint": "eslint .",
     "pretest": "npm run build:shared",
     "test": "vitest run",
+    "test:inspector": "npm run build:shared && tsx scripts/check-inspector.ts",
     "test:official": "npm run import:official && npm run db:generate-seed -- official && vitest run tests/official-dataset.test.ts",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
@@ -39,6 +40,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.4",
+    "@modelcontextprotocol/client": "2.6.0",
     "@playwright/test": "^1.66.1",
     "@types/node": "^24.0.0",
     "concurrently": "^10.1.0",

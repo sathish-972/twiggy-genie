@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
   SPICE_RANK,
   calculateOrderQuotePaise,
-  catalogSearchQuerySchema,
+  commerceSearchSchema,
   checkAllergenSafety,
   isDishCompatibleWithDietProfile,
   menuItemSchema,
@@ -13,7 +13,7 @@ import {
   type ErrorCode,
   type MenuItem,
 } from '@twiggy-genie/shared';
-import { type Context, type Route, type Sql, requireThat, uuid } from './server.js';
+import { type Context, type Route, type Sql, requireThat } from './server.js';
 import { addresses, cityAddress, cityName } from './addresses.js';
 
 export function columns(row: Record<string, unknown>) {
@@ -60,18 +60,6 @@ export function enforceFood(item: Food, prefs: DietaryPreferences) {
   const code = violation(item, prefs);
   requireThat(!code, code ?? 'ITEM_UNAVAILABLE');
 }
-const filterSchema = catalogSearchQuerySchema
-  .extend({
-    maxEtaMin: z.number().int().positive().max(720).optional(),
-    minSpice: z.number().int().min(0).max(5).optional(),
-    maxSpice: z.number().int().min(0).max(5).optional(),
-    minPricePaise: z.number().int().nonnegative().optional(),
-    addressId: uuid.optional(),
-    sortBy: z
-      .enum([...catalogSearchQuerySchema.shape.sortBy.unwrap().options, 'eta_asc'])
-      .default('relevance'),
-  })
-  .strict();
 
 function filters(req: Request) {
   const raw: Record<string, unknown> = { ...req.query };
@@ -100,7 +88,7 @@ function filters(req: Request) {
   for (const key of ['internalDietTypes', 'excludeAllergens']) {
     if (typeof raw[key] === 'string') raw[key] = raw[key].split(',');
   }
-  return filterSchema.parse(raw);
+  return commerceSearchSchema.parse(raw);
 }
 
 type Point = { latitude?: number; longitude?: number };
@@ -159,7 +147,10 @@ async function catalog(ctx: Context, req: Request, mode: 'restaurants' | 'menu' 
       [city, target, f.includeSecurityFixtures],
     )
   ).rows.map((row) => restaurant.parse(columns(row)));
-  if (target) requireThat(restaurants.length, 'NOT_FOUND', 404);
+  if (target) {
+    requireThat(restaurants.length, 'NOT_FOUND', 404);
+    requireThat(!f.openOnly || restaurants[0]?.isOpen, 'RESTAURANT_CLOSED');
+  }
   const menu = (
     await sql.query(
       `SELECT * FROM menu_items WHERE restaurant_id=ANY($1::text[]) AND is_available

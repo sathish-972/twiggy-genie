@@ -67,6 +67,7 @@ Phase 3 implementation and verification checklist
 9. **Exit checks** — Verify live DB ownership, transaction rollback, race handling, triggers, grants and RLS including the active-confirmations view. Exercise auth failures, fresh eval isolation, cross-user denial, ETA, closed restaurants, cart conflicts, diet/allergen/budget traps, injected text, price drift, stale/replayed IDs, threshold boundaries, duplicate requests and lifecycle transitions in API tests. Run typecheck, lint, tests and build. Update README and AI_USAGE.md with actual results.
 
 ### Phase 4 — MCP Server (`apps/mcp`, port `4001`)
+The [gateway and ordering workflow](../README.md#connect-an-mcp-client) are implemented locally. The same origin serves both evaluation tokens and Streamable HTTP. See [AI_USAGE.md](../AI_USAGE.md) for client, Inspector and regression validation. Public hosting remains a deployment task.
 - Official MCP TypeScript SDK with Streamable HTTP transport on `/mcp` and health endpoint on `/health`.
 - DNS rebinding / Origin validation & strict Host allowlist for local and production environments.
 - Stateless-friendly request handling so horizontal scaling on Railway works cleanly.
@@ -118,4 +119,4 @@ Keep the existing plans for a budget combo helper, live reorder, an MCP connecti
 
 The [official brief](../PROBLEM_STATEMENT.md) and [v1 files](DATA_IMPORT.md) are available. The development database was migrated and seeded with official data only. Preserve the original profile and restaurant data for intent #6 despite its missing restaurant name.
 
-Phase 3 was approved after database verification. Obtain explicit approval before advancing to subsequent phases, pushing, deploying or enabling paid services.
+Phase 4 and its validated GitHub publication were approved. Obtain explicit approval before advancing to Phase 5, deploying or enabling paid services.
