@@ -14,6 +14,7 @@ The remaining routes below use the prefix `/api/v1`. Send `Authorization: Bearer
 | POST `/auth/login` | Send email and password for a new session. |
 | POST `/auth/refresh` or `/auth/logout` | Send refreshToken to rotate or revoke the session. |
 | GET or PATCH `/auth/me` | Read your profile or edit name and preferences. A null budget or spice limit clears that preference. |
+| GET `/orders/usual` | Returns `{usual: null}` or `{usual: {orderId, frequency}}` for the authenticated customer's most frequent delivered basket. Ties use the newest matching order. No cart mutation, order proof or private address data is returned. |
 | GET or POST `/addresses` | List or add a delivery address. Supply label, line1, city, state and postalCode. Optional fields include line2, neighborhood, latitude and longitude together, and isDefault. The first address becomes the default. |
 | PATCH or DELETE `/addresses/:id` | Edit, set isDefault to true or remove an address. References from a confirmation prevent deletion and return 409. Order snapshots retain their original address. |
 
@@ -35,7 +36,7 @@ Use limit (1–100), offset and sortBy (relevance, rating_desc, price_asc, price
 ## Checkout and lifecycle
 
 1. POST `/orders/preview` with an empty object for the default address, or provide addressId and optional deliveryInstructions. The address, user profile and restaurant must be in the same city. Present the returned cart and quote and wait for user approval. A newer preview supersedes an older one.
-2. If requiresHighValueConfirmation is true, ask for separate approval above ₹2,000. Only then POST `/orders/confirm-high-value` with confirmationId and highValueChallengeCode. The server verifies one-time challenge possession. The future client must enforce the user interaction. The REST server cannot independently prove a human said yes.
+2. If requiresHighValueConfirmation is true, ask for separate approval above ₹2,000. Only then POST `/orders/confirm-high-value` with confirmationId and highValueChallengeCode or redeem the challenge during placement. Genie uses the second route after a separate affirmative turn. The REST server cannot independently prove a human said yes.
 3. POST `/orders` with confirmationId and a fresh idempotencyKey (8–128 characters). Optional paymentMethod is MOCK_UPI, MOCK_CARD or COD. Payments are simulated. Repeat the same key and request on a network retry. Any changed quote, cart, address or profile needs a new preview. Confirmations expire after five minutes.
 4. GET `/orders` (limit 1–50 and offset), `/orders/:id` or `/orders/:id/track`. The simulator advances one step per elapsed minute. Reads and cancellation attempts calculate the current state using the database clock. Successful transactions persist every intermediate event. No background worker is required.
 5. POST `/orders/:id/cancel` with an empty object while PLACED or ACCEPTED. Simulated paid orders get a refund. POST `/orders/:id/reorder` to rebuild a cart from live items. A nonempty cart requires replaceCart set to true. Reorder still requires a fresh preview and confirmation.

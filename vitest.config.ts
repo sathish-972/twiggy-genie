@@ -8,6 +8,7 @@ export default defineConfig({
       'apps/api/src/**/*.test.ts',
       'apps/mcp/src/**/*.test.ts',
       'tests/**/*.test.ts',
+      'tests/**/*.test.mjs',
     ],
     exclude: ['tests/e2e/**', '**/node_modules/**', '**/dist/**'],
     passWithNoTests: false,

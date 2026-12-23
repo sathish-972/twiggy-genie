@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { root } from '../fixture.js';
+import { webEnv } from '../../scripts/web-env.mjs';
+import { root, secret } from '../fixture.js';
 import { startMcpFixture } from '../mcp-fixture.js';
 
-// Never connect browser tests to the hosted database or load the API's environment file.
+// The optional live case passes Gemini settings only to Next. The API always uses PGlite.
 if (!existsSync(resolve(root, 'data/official/dishes.json')))
   throw new Error('Install the official dataset first. See docs/DATA_IMPORT.md.');
 const fixture = await startMcpFixture(true);
@@ -22,7 +23,9 @@ const server = spawn(
   {
     stdio: 'inherit',
     env: {
-      ...process.env,
+      ...(process.env.TWIGGY_TEST_LIVE === '1' ? webEnv() : process.env),
+      GENIE_DISABLE_MODEL: process.env.TWIGGY_TEST_LIVE === '1' ? '0' : '1',
+      GENIE_STATE_SECRET: secret(),
       API_BASE_URL: fixture.apiOrigin,
       MCP_BASE_URL: fixture.origin,
       NEXT_TELEMETRY_DISABLED: '1',

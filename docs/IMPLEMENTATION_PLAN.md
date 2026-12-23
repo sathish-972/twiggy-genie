@@ -25,7 +25,7 @@
 | **3** | Core Auth & Backend API (`apps/api`) | JWT + refresh token rotation + bcrypt auth, RBAC & strict user ownership middleware, Helmet/CORS/rate limiting, restaurant/menu search & filters, addresses, cart engine (single-restaurant enforcement), order placement (transactional + idempotency key + server-side totals), order tracking, audit logs | API unit + integration + IDOR/ownership security tests pass |
 | **4** | Official MCP Server (`apps/mcp`) | Streamable HTTP at `/mcp`, Host/Origin validation, per-user Bearer auth forwarding, the eight required tools in M3, untrusted data separation | Contract, security and real-client tests pass |
 | **5** | Genie Web Application (`apps/web`) | Next.js App Router storefront (browse, search, dietary/spice/budget filters, restaurant detail, customization modal), auth pages, persistent cart drawer, checkout with idempotency key & live server quote, order history & live status timeline, shadcn/ui component primitives, accessible dark/light polished UI | Component checks + `next build` + responsive visual verification |
-| **6** | Genie AI Chat Assistant (Gemini + Vercel AI SDK) | Streaming `/api/genie/chat` route handler using Gemini (`@ai-sdk/google`) + Vercel AI SDK calls to the shared MCP tools bound to the user's session JWT, structured UI cards inside chat (restaurant cards, dish cards, cart summary, explicit checkout confirmation card), multi-turn dietary/budget disambiguation, server-enforced confirmation before `place_order` | Tool-calling unit tests + prompt-injection resistance tests pass |
+| **6** | Genie AI Chat Assistant | Streaming `/api/shop/genie` with Gemini, the Vercel AI SDK, authenticated MCP, voice, persistent chat context, delivered-basket preferences and explicit approval | Live conversations and safety integration tests |
 | **7** | E2E Testing, Security Audit & AI Evals | Playwright E2E suite (`tests/e2e/`) covering auth -> browse -> Genie chat -> cart -> checkout -> order status -> cross-user isolation, automated AI/MCP eval harness outputting **verified** JSON/Markdown reports to `evals/results/`, OWASP Top 10 / LLM Top 10 checklist | All Vitest + Playwright suites pass; verified eval report saved |
 | **8** | Bonus Features (30 pts target) & Demo Polish | Targeted high-impact bonus features (see below), OpenAPI/Swagger docs, MCP connection guide for Claude/Cursor/MCP Inspector, architecture ADR polish, demo script & interview defense guide | Full regression suite passes |
 | **9** | Deployment Readiness *(Requires Approval)* | Vercel config (`apps/web`), Railway configs (`apps/api`, `apps/mcp`), health/readiness probes, secret checklist, production CORS/Origin hardening, rollback plan | Deployed **only after** explicit user approval |
@@ -89,12 +89,12 @@ The [gateway and ordering workflow](../README.md#connect-an-mcp-client) are impl
 - Accessibility: semantic HTML, keyboard navigation, focus states, aria labels, contrast-checked color tokens.
 
 ### Phase 6 — Genie AI Assistant (Gemini + Vercel AI SDK)
-- Server-side Next.js route handler (`/api/genie/chat`) calling Gemini via `@ai-sdk/google` and Vercel AI SDK.
+- Server-side Next.js route handler (`/api/shop/genie`) within the existing authenticated cookie path. Gemini uses `@ai-sdk/google` and the Vercel AI SDK.
 - **M4** — Use the same MCP tools as external assistants with the authenticated user's bearer token. Support multi-turn edits and ask one clarifying question for ambiguity. Keep the cart panel synchronized.
 - **G1–G3** — Stream responses with a readable tool trace, recall preferences from the caller's own order history, and push live tracking into chat via SSE or WebSocket.
 - **Safety guardrails:**
   - Clear system instructions framing all menu/restaurant content as untrusted data.
-  - Tool step limit (`isStepCount` / max steps) to prevent runaway tool loops.
+  - One model planning step, at most ten authenticated MCP calls and a 45-second request deadline.
   - Genie calls `preview_order`, shows the itemized cart and waits for an explicit “yes” before `place_order`. Repeat confirmation above ₹2,000 through the server-verified challenge.
   - Budget & dietary constraint verification re-checked deterministically before adding items / summarizing orders.
 
@@ -120,4 +120,4 @@ The storefront supports reorder and includes an MCP connection page. A budget co
 
 The [official brief](../PROBLEM_STATEMENT.md) and [v1 files](DATA_IMPORT.md) are available. The development database was migrated and seeded with official data only. Preserve the original profile and restaurant data for intent #6 despite its missing restaurant name.
 
-Phase 5 and its validated GitHub publication were approved. The storefront and direct MCP search are described in the [usage guide](../README.md#use-the-storefront). Voice and shared carts remain pending. Obtain explicit approval before Phase 6, deployment or paid services.
+Phase 6 and its validated GitHub publication were approved. See [Genie setup and live checks](../README.md#talk-to-genie). Voice, Hindi and Hinglish moved into Phase 6. Shared group carts and contextual recommendations remain pending. Obtain explicit approval before Phase 7, deployment or paid services.

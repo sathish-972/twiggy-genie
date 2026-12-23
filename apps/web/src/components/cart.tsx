@@ -196,7 +196,7 @@ function PreviewAction({
   );
 }
 
-export function CartPanel({ full = false, genie = false }: { full?: boolean; genie?: boolean }) {
+export function CartPanel({ full = false, genie }: { full?: boolean; genie?: () => void }) {
   const { cart, cartError, sync, mutate, busy } = useShop();
   const [error, fail] = useState('');
   async function edit(path: string, method: string, body?: unknown) {
@@ -338,7 +338,9 @@ export function CartPanel({ full = false, genie = false }: { full?: boolean; gen
       {genie && (
         <>
           <p className="muted">Quick review uses your default address and simulated UPI.</p>
-          <PreviewAction />
+          <Button className="w-full" variant="outline" onClick={genie}>
+            Review with Genie
+          </Button>
         </>
       )}
     </div>

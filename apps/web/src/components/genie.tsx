@@ -4,6 +4,7 @@ import {
   History,
   Mic,
   Volume2,
+  VolumeX,
   ShoppingBag,
   ArrowUp,
   Plus,
@@ -12,59 +13,197 @@ import {
   UsersRound,
   ReceiptText,
   Braces,
+  Check,
+  LoaderCircle,
+  ShieldCheck,
+  RotateCcw,
+  Truck,
 } from 'lucide-react';
 import Link from 'next/link';
-import { api, message, money, type Place, type Results } from '@/lib/shop';
+import { money, readable } from '@/lib/shop';
+import { useGenie } from '@/lib/genie/client';
+import { label, local, type Trace, type Turn, type Language } from '@/lib/genie/protocol';
 import { useShop } from './shell';
 import { Mark, Rating, Eta, Problem } from './common';
-import { CartPanel } from './cart';
+import { Bill, CartPanel } from './cart';
 import { Button } from './ui/button';
 import { Modal } from './ui/dialog';
 
-export type Turn = { q: string; result: Results<Place>; ms: number };
-const label = (s: string) =>
-  s.replace(/^<untrusted_data source="catalog">\n/, '').replace(/\n<\/untrusted_data>$/, '');
+function Calls({ traces }: { traces: Trace[] }) {
+  return (
+    <div className="space-y-1">
+      {traces.map((t) => (
+        <TraceRow key={t.id} t={t} />
+      ))}
+    </div>
+  );
+}
+function TraceRow({ t }: { t: Trace }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="muted" onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="break-words">
+        <Braces className="inline" size={15} /> {t.name} ·{' '}
+        {t.ms == null ? (
+          <LoaderCircle className="inline motion-safe:animate-spin" size={14} />
+        ) : (
+          <>
+            {t.ms} ms {t.error ? '· failed' : <Check size={13} className="inline text-green-800" />}
+          </>
+        )}
+      </summary>
+      {open && (
+        <p className="ml-6">
+          {t.info || t.error || 'Waiting for MCP'} · Time includes network and tool execution.
+        </p>
+      )}
+    </details>
+  );
+}
+function ResponseCard({
+  turn,
+  active,
+  g,
+}: {
+  turn: Turn;
+  active: boolean;
+  g: ReturnType<typeof useGenie>;
+}) {
+  const { cart } = useShop();
+  const [now, time] = useState(Date.now);
+  const p = turn.preview;
+  useEffect(() => {
+    if (p && active) {
+      const id = setInterval(() => time(Date.now()), 1000);
+      return () => clearInterval(id);
+    }
+  }, [p, active]);
+  const stale = p && (Date.parse(p.expiresAt) <= now || cart?.cartVersion !== turn.cart?.cartVersion);
+  const canApprove = active && g.approval && !stale;
+  const language = turn.language;
+  return (
+    <div className="panel min-w-0 space-y-4 p-4 sm:p-5">
+      <Calls traces={turn.traces} />
+      {turn.picks?.map((dish, index) => (
+        <div key={dish.id} className="space-y-2 border-t border-line pt-3">
+          <Link
+            href={'/restaurants/' + encodeURIComponent(dish.restaurantId)}
+            className="row hover:text-accent"
+          >
+            <b>
+              {index + 1}. {label(dish.name)}
+            </b>
+            <b>{money(dish.pricePaise)}</b>
+          </Link>
+          <p className="muted flex flex-wrap items-center gap-2">
+            <span>{label(dish.restaurant)}</span>
+            <Rating score={dish.rating} />
+            <Eta minutes={dish.etaMin} />
+          </p>
+          <div className="row">
+            <p className="text-xs text-muted capitalize">
+              {readable(dish.dietType)} {dish.isJainCompatible && '· Jain'} · Spice {dish.spice}/5 ·{' '}
+              {dish.allergens.length
+                ? 'Contains ' + dish.allergens.map(readable).join(', ')
+                : 'No listed allergens'}
+            </p>
+            {active && (
+              <Button
+                size="sm"
+                variant="soft"
+                aria-label={'Add option ' + (index + 1)}
+                disabled={g.busy}
+                onClick={() => g.send('Add option ' + (index + 1), 'add', index + 1)}
+              >
+                Add
+              </Button>
+            )}
+          </div>
+        </div>
+      ))}
+      {turn.cart && turn.cart.items.length > 0 && (
+        <div className="space-y-3 rounded-2xl bg-cream p-4">
+          <h3 className="flex items-center gap-2 text-base">
+            <ShieldCheck className="text-accent" size={19} />
+            {p ? 'Order preview' : 'Cart snapshot'}
+          </h3>
+          {turn.cart.items.map((item) => (
+            <div className="row items-start text-sm" key={item.id}>
+              <div>
+                <b>
+                  {item.quantity} × {label(item.name)}
+                </b>
+                <p className="muted capitalize">
+                  {readable(item.dietType)} ·{' '}
+                  {item.allergens?.map(readable).join(', ') || 'No listed allergens'}
+                </p>
+              </div>
+              {money(item.lineTotalPaise)}
+            </div>
+          ))}
+          <Bill q={turn.cart.quote} />
+          {p && (
+            <p className="muted">
+              Default address · Simulated UPI ·{' '}
+              {canApprove
+                ? 'Expires ' + new Date(p.expiresAt).toLocaleTimeString('en-IN')
+                : 'Inactive preview'}
+            </p>
+          )}
+        </div>
+      )}
+      {turn.order && (
+        <Link className="action" href={'/orders/' + turn.order.id}>
+          #{turn.order.id.slice(0, 8)} · {readable(turn.order.status)} · {money(turn.order.total)}
+          <ChevronRight size={14} />
+        </Link>
+      )}
+      <p className="whitespace-pre-wrap font-medium">{turn.text}</p>
+      {canApprove && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            disabled={g.busy || g.voice.listening}
+            onClick={() => g.send(local(language, 'Yes', 'हाँ', 'Haan'))}
+          >
+            {turn.order?.cancelPrompt
+              ? 'Yes, cancel order'
+              : p?.again
+                ? 'Approve ' + money(turn.cart!.quote.totalPaise)
+                : p?.high
+                  ? 'Yes, continue'
+                  : local(language, 'Yes, place order', 'हाँ, ऑर्डर करें', 'Haan, order karo')}
+          </Button>
+          <Button variant="outline" disabled={g.busy} onClick={() => g.send('No')}>
+            No
+          </Button>
+        </div>
+      )}
+      {active && turn.cart?.items.length && !canApprove ? (
+        <Button variant="outline" disabled={g.busy} onClick={() => g.send('Review my cart', 'review')}>
+          Review current cart
+        </Button>
+      ) : null}
+    </div>
+  );
+}
 export function Genie() {
-  const { count, threads, setThreads, user } = useShop();
-  const [selected, select] = useState(0);
+  const { count, user, sync } = useShop();
+  const g = useGenie(user!.id, sync);
   const [drawer, show] = useState<'history' | 'cart'>();
-  const [q, type] = useState('');
-  const [busy, wait] = useState(false);
-  const [error, fail] = useState('');
   const end = useRef<HTMLDivElement>(null);
-  const turns = threads[selected] ?? [];
+  const { voice, turns, draft, busy, language } = g;
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'nearest' });
-  }, [selected, threads]);
-  async function search(term: string) {
-    const q = term.trim();
-    if (!q || busy) return;
-    fail('');
-    wait(true);
-    const start = performance.now();
-    try {
-      const result = await api<Results<Place>>('tools/search_restaurants', 'POST', { q });
-      const next = threads.slice();
-      next[selected] = [...turns, { q, result, ms: Math.round(performance.now() - start) }].slice(-20);
-      setThreads(next);
-      type('');
-    } catch (e) {
-      fail(message(e));
-    } finally {
-      wait(false);
-    }
-  }
+  }, [turns, draft]);
   function jump(index: number) {
-    select(index);
-    type('');
-    fail('');
+    void g.jump(index);
     show(undefined);
   }
   const history = (
     <div className="flex min-w-0 flex-col gap-4">
-      <Button variant="dark" disabled={busy} onClick={() => jump(threads.length)}>
+      <Button variant="dark" disabled={busy} onClick={() => jump(g.threads.length)}>
         <Plus size={16} />
-        New search
+        New chat
       </Button>
       <Link className="nav-link" href="/restaurants">
         <Compass size={18} />
@@ -78,30 +217,51 @@ export function Genie() {
         <UsersRound size={18} />
         Group order
       </Link>
-      <h3 className="border-t border-line pt-5 text-base">Recent searches</h3>
-      <p className="muted">Only in this tab until reload.</p>
-      {threads.map((t, i) => (
+      <h3 className="border-t border-line pt-5 text-base">Recent chats</h3>
+      <p className="muted">Saved privately in this browser.</p>
+      {g.threads.map((_, i) => (
         <button
           key={i}
           disabled={busy}
           className="truncate rounded-xl p-2 text-left text-sm hover:bg-orange-50 aria-current:bg-orange-100"
-          aria-current={selected === i}
+          aria-current={g.selected === i}
           onClick={() => jump(i)}
         >
-          {t[0]?.q}
+          {g.selected === i
+            ? turns[0]?.q || 'Current chat'
+            : g.labels[i] || 'Chat ' + (g.threads.length - i)}
         </button>
       ))}
+      {!!g.threads.length && (
+        <button
+          className="action"
+          disabled={busy}
+          onClick={() => {
+            if (confirm('Forget all Genie chats on this browser?')) g.clear();
+          }}
+        >
+          Clear history
+        </button>
+      )}
       <Link href="/mcp-connect" className="action">
         Connect MCP
       </Link>
     </div>
+  );
+  const panel = (
+    <CartPanel
+      genie={() => {
+        show(undefined);
+        void g.send('Review my cart', 'review');
+      }}
+    />
   );
   return (
     <div className="mx-auto grid h-[calc(100dvh-77px)] max-w-[1600px] grid-rows-[minmax(0,1fr)] md:grid-cols-[210px_minmax(0,1fr)] xl:grid-cols-[245px_minmax(0,1fr)_365px]">
       <aside className="hidden overflow-auto border-r border-line bg-white p-5 md:block">
         {history}
       </aside>
-      <section className="flex min-h-0 min-w-0 flex-col gap-4 p-4 sm:p-6">
+      <section className="flex min-h-0 min-w-0 flex-col gap-3 p-3 sm:p-6">
         <div className="row">
           <Button
             size="icon"
@@ -113,8 +273,19 @@ export function Genie() {
             <History size={18} />
           </Button>
           <h1 className="text-xl">
-            Genie <span className="text-sm tracking-normal text-muted">· MCP search</span>
+            Genie{' '}
+            <span className="hidden text-sm tracking-normal text-muted sm:inline">· {user?.city}</span>
           </h1>
+          <select
+            aria-label="Conversation language"
+            className="ml-auto max-w-26 rounded-full border border-line bg-white p-2 text-sm"
+            value={language}
+            onChange={(e) => g.setLanguage(e.target.value as Language)}
+          >
+            <option value="en">English</option>
+            <option value="hi">हिन्दी</option>
+            <option value="hinglish">Hinglish</option>
+          </select>
           <Button
             className="xl:hidden"
             aria-label="Open live cart"
@@ -125,20 +296,44 @@ export function Genie() {
             {count}
           </Button>
         </div>
+        {g.live && (
+          <div className="rounded-xl bg-green-50 px-4 py-2 text-sm text-green-900">
+            <Link href={'/orders/' + g.live.id} className="font-bold capitalize" role="status">
+              Live · #{g.live.id.slice(0, 8)} · {readable(g.live.status)}
+            </Link>
+            {g.live.trace && <Calls traces={[g.live.trace]} />}
+          </div>
+        )}
         <div className="flex grow flex-col gap-4 overflow-auto" aria-live="polite">
-          {!turns.length && (
-            <div className="m-auto flex max-w-lg flex-col items-center gap-5 py-5 text-center">
+          {!turns.length && !draft && !busy && (
+            <div className="m-auto flex max-w-lg flex-col items-center gap-5 py-4 text-center">
               <Mark />
               <h2 className="text-3xl sm:text-4xl">
-                What sounds <em>good?</em>
+                {local(language, 'What sounds good?', 'क्या खाना चाहेंगे?', 'Kya khana hai?')}
               </h2>
               <p className="muted">
-                Search by dish or cuisine in {user?.city}. Every search runs a real MCP tool. AI
-                conversation is coming in Phase 6.
+                Tell me what you’re craving, how much you want to spend and when you need it. I’ll check
+                live menus in {user?.city}.
               </p>
+              <button
+                className="chip"
+                onClick={() =>
+                  g.edit(
+                    local(
+                      language,
+                      'Something vegetarian under ₹400 in 40 minutes',
+                      '४० मिनट में ₹४०० से कम में शाकाहारी खाना',
+                      '40 minute mein ₹400 ke andar kuch veg',
+                    ),
+                  )
+                }
+              >
+                Veg · ₹400 · 40 min
+                <ChevronRight size={14} />
+              </button>
               <div className="flex flex-wrap justify-center gap-2">
                 {['Paneer', 'Dosa', 'Chinese', 'Desserts'].map((s) => (
-                  <button className="chip" key={s} disabled={busy} onClick={() => search(s)}>
+                  <button className="chip" key={s} disabled={busy} onClick={() => g.send(s, 'quick')}>
                     {s}
                     <ChevronRight size={14} />
                   </button>
@@ -146,85 +341,119 @@ export function Genie() {
               </div>
             </div>
           )}
-          {turns.map(({ q, result, ms }, i) => (
+          {(draft ? [...turns, { ...draft, language }] : turns).map((t, i) => (
             <div key={i} className="space-y-3">
               <p className="ml-auto w-fit max-w-[85%] rounded-3xl rounded-br-sm bg-ink px-5 py-3 break-words text-white">
-                {q}
+                {t.q}
               </p>
-              <div className="panel space-y-4">
-                <details className="muted">
-                  <summary>
-                    <Braces className="inline" size={16} /> search_restaurants · {ms} ms
-                  </summary>
-                  <p className="mt-2 break-words">
-                    Query “{q}” · Open now · Highest rating first · Limit 5 · {result.total} matches ·
-                    Time includes network and MCP connection.
-                  </p>
-                </details>
-                {!result.items.length && <p>No matches. Try another dish.</p>}
-                {result.items.map((r) => (
-                  <Link
-                    className="row border-t border-line pt-3 hover:text-accent"
-                    href={'/restaurants/' + encodeURIComponent(r.id)}
-                    key={r.id}
-                  >
-                    <div>
-                      <b>{label(r.name)}</b>
-                      <div className="muted mt-1 flex flex-wrap items-center gap-2">
-                        <Rating score={r.rating} />
-                        <Eta minutes={r.etaMin} />
-                        {r.pricePaise != null && 'From ' + money(r.pricePaise)}
-                      </div>
-                    </div>
-                    <ChevronRight size={18} />
-                  </Link>
-                ))}
-              </div>
+              <ResponseCard turn={t} active={i === turns.length - 1 && !draft} g={g} />
             </div>
           ))}
-          {busy && <p role="status">Searching menus…</p>}
+
+          {busy && (
+            <p role="status" className="muted">
+              Checking…
+            </p>
+          )}
           <div ref={end} />
         </div>
-        <Problem error={error} />
+        <Problem error={g.error || voice.error} />
+        <div className="flex shrink-0 gap-2 overflow-x-auto pb-1">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => g.send('Order my usual', 'usual')}
+          >
+            <RotateCcw size={14} />
+            My usual
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => g.send('Track my order', 'track')}
+          >
+            <Truck size={15} />
+            Track order
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={() => g.send('View cart', 'cart')}
+          >
+            <ShoppingBag size={15} />
+            View cart
+          </Button>
+        </div>
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void search(q);
+            void g.submit();
           }}
-          className="panel flex items-center gap-2 p-2 sm:p-3"
+          className="panel flex shrink-0 items-center gap-1 p-2 sm:gap-2 sm:p-3"
         >
-          <Button disabled aria-label="Voice input coming soon" variant="ghost" size="icon">
+          <Button
+            type="button"
+            disabled={busy || !voice.supported.input}
+            aria-label="Voice input"
+            aria-pressed={voice.listening}
+            onClick={voice.toggle}
+            variant={voice.listening ? 'default' : 'ghost'}
+            size="icon"
+          >
             <Mic size={18} />
           </Button>
           <input
-            aria-label="Search with Genie"
-            value={q}
-            onChange={(e) => type(e.target.value)}
+            aria-label="Message Genie"
+            value={g.q}
+            disabled={busy}
+            onChange={(e) => g.edit(e.target.value)}
             className="min-w-0 grow"
-            placeholder="Dish or cuisine"
-            maxLength={200}
+            placeholder={
+              voice.listening
+                ? 'Listening…'
+                : local(language, 'Ask Genie…', 'जिनी से पूछें…', 'Genie se poochho…')
+            }
+            maxLength={600}
           />
-          <Button variant="ghost" size="icon" disabled aria-label="Voice output coming soon">
-            <Volume2 size={18} />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            disabled={!voice.supported.output}
+            aria-label="Voice output"
+            aria-pressed={voice.speaker}
+            onClick={voice.toggleOutput}
+          >
+            {voice.speaker ? <Volume2 size={18} /> : <VolumeX size={18} />}
           </Button>
-          <Button aria-label="Send search" size="icon" disabled={busy || !q.trim()}>
+          <Button
+            aria-label="Send message"
+            size="icon"
+            disabled={busy || voice.listening || !g.q.trim()}
+          >
             <ArrowUp size={22} />
           </Button>
         </form>
         <p className="text-center text-xs text-muted">
-          Keyword search only · Voice input and playback coming soon
+          {!voice.supported.input
+            ? 'Voice input unavailable in this browser.'
+            : 'Review voice transcripts before sending.'}{' '}
+          Messages may go to Gemini. Payments are simulated.
         </p>
       </section>
       <aside className="hidden overflow-auto border-l border-line p-4 xl:block">
-        <CartPanel genie />
+        {!drawer && panel}
       </aside>
       {drawer && (
         <Modal
-          title={drawer === 'history' ? 'Search history' : 'Live cart'}
+          title={drawer === 'history' ? 'Chat history' : 'Live cart'}
           drawer
           close={() => show(undefined)}
         >
-          {drawer === 'history' ? history : <CartPanel genie />}
+          {drawer === 'history' ? history : panel}
         </Modal>
       )}
     </div>

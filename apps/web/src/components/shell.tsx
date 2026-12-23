@@ -20,10 +20,7 @@ import { Button } from './ui/button';
 import { Modal } from './ui/dialog';
 import { Loading, Logo, Problem } from './common';
 
-import type { Turn } from './genie';
 type Shop = {
-  threads: Turn[][];
-  setThreads: (threads: Turn[][]) => void;
   user: UserPublic | null;
   identify: (profile: UserPublic | null) => void;
   cart?: CartResponse;
@@ -120,7 +117,6 @@ function Header() {
   );
 }
 export function Shell({ children }: { children: React.ReactNode }) {
-  const [threads, setThreads] = useState<Turn[][]>([]);
   const [user, setUser] = useState<UserPublic | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, fail] = useState('');
@@ -134,7 +130,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const guest = ['/', '/login', '/register', '/mcp-connect'].includes(path);
   const identify = useCallback((profile: UserPublic | null) => {
     tick.current++;
-    setThreads([]);
     setUser(profile);
     setReady(true);
     fail('');
@@ -217,9 +212,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   }
   const count = cart?.items.reduce((n, i) => n + i.quantity, 0) ?? 0;
   return (
-    <ShopContext.Provider
-      value={{ threads, setThreads, user, identify, cart, cartError, sync, mutate, busy, count }}
-    >
+    <ShopContext.Provider value={{ user, identify, cart, cartError, sync, mutate, busy, count }}>
       <a className="sr-only focus:not-sr-only" href="#main">
         Skip to content
       </a>

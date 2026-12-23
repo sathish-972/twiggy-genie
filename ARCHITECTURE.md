@@ -12,7 +12,8 @@ flowchart LR
     end
 
     subgraph AI_Layer["AI & Protocol Adapters"]
-        GenieAPI["Next.js /api/shop\nSession and MCP keyword search"]
+        GenieAPI["Next.js /api/shop/genie\nSession and tool execution"]
+        Model["Gemini via Vercel AI SDK"]
         MCPServer["apps/mcp\nStreamable HTTP /mcp\nPOST /api/eval/token (:4001)"]
     end
 
@@ -29,6 +30,8 @@ flowchart LR
     end
 
     WebUI -->|Same origin and HttpOnly cookies| GenieAPI
+    GenieAPI -->|Request, preferences and limited history| Model
+    Model -->|Typed intent and follow-up language| GenieAPI
     GenieAPI -->|REST + JWT| API
     GenieAPI -->|Streamable HTTP + user JWT| MCPServer
     ExtAI -->|Streamable HTTP + Bearer JWT| MCPServer
@@ -104,9 +107,9 @@ The [Phase 3 REST API](docs/API.md) owns all mutations. The Express process vali
 
 Protected handlers run in a PostgreSQL transaction. Locking the customer first gives requests from the same user a consistent order across API instances. This adds contention for simultaneous reads by that user. Other customers can proceed independently. On placement the service checks for a matching retry, locks the confirmation and cart, and reads live catalog rows under shared locks. It compares each line and the full quote before consuming the confirmation. A failed write rolls back consumption, order snapshots, events and cart changes together.
 
-An extra one-time challenge protects high-value checkout. MCP clients and the future Genie client must wait for separate user approval before submitting it. The server verifies the challenge digest and cannot verify the words a human spoke. Boolean fields cannot assert approval. The service rechecks eligibility even when an API caller bypasses the catalog search.
+An extra one-time challenge protects high-value checkout. MCP clients and Genie wait for separate user approval before submitting it. The server verifies the challenge digest and cannot verify the words a human spoke. Boolean fields cannot assert approval. The service rechecks eligibility even when an API caller bypasses the catalog search.
 
-At the scale of the six-city dataset, PostgreSQL narrows the catalog by city and the service filters dishes with shared safety and pricing functions. The simulator calculates elapsed minutes at order access time and persists intermediate timeline events. A future G3 push client will need a periodic status read or a background worker to deliver updates while the chat is idle.
+At the scale of the six-city dataset, PostgreSQL narrows the catalog by city and the service filters dishes with shared safety and pricing functions. The simulator calculates elapsed minutes at order access time and persists intermediate timeline events. Active Genie sessions receive order status by SSE backed by periodic MCP reads.
 
 ## 6. Phase 4 MCP gateway
 
@@ -128,13 +131,25 @@ Next.js App Router serves the public landing page and authenticated views. The b
 
 The storefront waits for server cart responses. A sequence number discards outdated reads. Visible tabs also read the cart on focus and every 15 seconds to pick up edits from external MCP clients. Tracking polls at the same interval. The cost is additional API traffic and a delay before external edits appear. Order placement checks live state regardless of polling. Each preview keeps its confirmation, proof and retry key in component memory. It presents the server quote and waits for consent, then requests separate high-value approval where required. A new preview gets a new key.
 
-The Genie workspace forwards explicit keyword searches to a fresh SDK client for the current bearer. Only `search_restaurants` can be dispatched here. Direct cart controls call REST. Traces show completed searches and end-to-end duration. React renders names as text, discards catalog descriptions from views and never interprets a result as an instruction. No model is connected in Phase 5.
+### Genie orchestration and consent
+
+`POST /api/shop/genie` deliberately lives inside the existing cookie path. The Next handler checks the origin and content type, obtains the authenticated profile from Express and validates the request. It streams newline-delimited events for tool starts, completion summaries, model text and the finished turn. Status subscriptions use server-sent events. No chat request accepts a role, caller-selected user, tool result or raw confirmation ID.
+
+The Vercel AI SDK asks Gemini to select one typed intent. The executor validates it and resolves references against the live cart and authenticated conversation history. The model receives a small selection of user preferences and up to six recent exchanges. Catalog names remain delimited data. Descriptions, raw errors, secrets and order proofs are excluded. The model may stream a short follow-up question within a restricted vocabulary. Wording outside that vocabulary falls back to a localized question. Dish names, prices, eligibility, status and receipts are rendered from validated tool results. Ambiguous edits ask for one missing detail.
+
+A fresh official MCP SDK client uses only the caller’s bearer. The executor uses `search_restaurants` and `get_menu` to find options, `view_cart` to resolve lines, and `add_to_cart` for updates, removal, atomic replacement and reorder. `preview_order` returns the server quote. `place_order` is absent from the model’s functions. Only an exact affirmative user turn paired with the active sealed approval can invoke it. The application rechecks cart snapshot, profile version, price, availability, conversational constraints and expiry. A high-value first approval produces another prompt and a new sealed state. Placement uses a stable idempotency key for that preview. Cancellation separately binds consent to a specific order after `track_order`. Only then can `cancel_order` run. These flows use the same eight gateway tools as external assistants. Direct storefront controls in the side panel continue to use REST.
+
+An account-specific key derived via HKDF from `GENIE_STATE_SECRET` or the server Gemini key protects AES-GCM history envelopes. Each use has a fresh nonce and a distinct purpose for history versus approval. Only encrypted history is saved in browser storage. The separate approval envelope stays in memory and binds the exact encrypted turn, profile, cart version and expiry. Reloading cannot restore approval. Without either secret, local manual controls use a process-local key. Changing the secret makes old browser history unreadable. History is browser-local and the server is stateless. The database remains authoritative for revocation, single-use confirmations and order ownership.
+
+`GET /api/v1/orders/usual` ranks the caller’s delivered baskets by frequency and recency. Genie uses the returned reference to read the historical order through MCP and checks every item against current menu constraints before asking the API to rebuild the cart atomically. Customized historic baskets require manual review. This derives preferences from completed purchases without training a second model.
+
+A turn is bounded by 45 seconds, ten MCP calls, one planning step, and at most one follow-up stream. A planning request that times out after 15 seconds gets one retry within this deadline. Gemini has no tool executors, so the retry cannot replay a write. Quota failures return immediately. Each MCP call has a nine-second timeout. A short-lived SSE connection reads the latest referenced order up to three times, twelve seconds apart, and reconnects while the chat is open. Connections stop on a terminal status. These reads trade extra API traffic for live updates without a background worker.
 
 The group view derives a split estimate from a personal cart in integer paise. A future shared cart needs an owner, expiring and revocable invites, membership checks per operation, per-member food constraints and owner-only preview and placement. Sharing an account token would violate isolation.
 
 ## 8. Planned Deployment Architecture (Requires Approval)
 
-- **Vercel** runs `apps/web` with server-only `API_BASE_URL` and `MCP_BASE_URL`. Phase 6 will also need server-side model configuration.
+- **Vercel** runs `apps/web` with server-only `API_BASE_URL`, `MCP_BASE_URL`, `GOOGLE_GENERATIVE_AI_API_KEY`, `GEMINI_MODEL` and `GENIE_STATE_SECRET`. Preserve streaming and the public Host and scheme through the proxy.
 - **Railway (Service 1):** `apps/api` (port from `PORT` env, `DATABASE_URL`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`).
 - **Railway (Service 2)** runs `apps/mcp` with `PORT`, `API_BASE_URL`, `MCP_BASE_URL` and `MCP_ALLOWED_ORIGINS`. Publish both evaluation and MCP paths at the same HTTPS origin. Keep the API signing keys and PostgreSQL URL out of this service.
 - **Supabase:** Managed PostgreSQL database with migrations applied from `database/migrations`.

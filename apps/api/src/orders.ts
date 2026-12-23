@@ -124,6 +124,32 @@ const page = z.strictObject({
 });
 export function mountOrders(app: Express, route: Route) {
   const base = '/api/v1/orders';
+  // Rank complete, identical baskets. Never expose a customer's notes, address or payment history to Genie.
+  app.get(
+    base + '/usual',
+    route(async (ctx) => {
+      const { sql, user } = ctx;
+      const recent = await sql.query(
+        "SELECT id FROM orders WHERE user_id=$1 AND status NOT IN ('CANCELLED','DELIVERED') ORDER BY created_at DESC,id LIMIT 50",
+        [user.id],
+      );
+      for (const row of recent.rows) await advance(ctx, row.id);
+      const { rows } = await sql.query(
+        `WITH baskets AS (
+           SELECT o.id,o.created_at,o.restaurant_id,
+            jsonb_agg(jsonb_build_array(i.menu_item_id,i.quantity,i.customizations_json->'selections')
+              ORDER BY i.menu_item_id,i.quantity,i.customizations_json->'selections') AS items
+           FROM orders o JOIN order_items i ON i.order_id=o.id
+           WHERE o.user_id=$1 AND o.status='DELIVERED'
+           GROUP BY o.id,o.created_at,o.restaurant_id
+         )
+         SELECT id AS "orderId",count(*) OVER (PARTITION BY restaurant_id,items)::int AS frequency
+         FROM baskets ORDER BY frequency DESC,created_at DESC,id LIMIT 1`,
+        [user.id],
+      );
+      return { usual: rows[0] ?? null };
+    }),
+  );
   app.get(
     base,
     route(

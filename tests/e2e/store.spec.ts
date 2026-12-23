@@ -108,6 +108,7 @@ test('Mobile and tablet layouts, live MCP trace, mobile cart and high-value appr
   await expect(page.getByText(/Time includes network/)).toBeVisible();
   await fits(page);
   await page.locator('main a[href^="/restaurants/"]').first().click();
+  await expect(heading(page, 'Menu')).toBeVisible();
   await button(page, 'Add').first().click();
   await fits(page);
   await page.getByRole('link', { name: /View cart ·/ }).click();
@@ -174,6 +175,69 @@ test('Closed restaurant, saved budget, no results and narrow-screen navigation',
   await expect(heading(page, 'No restaurants match')).toBeVisible();
 });
 
+test('Genie restores private history and requires Send after a Hindi speech transcript', async ({
+  page,
+}) => {
+  // Drive the browser event boundary without a microphone or system audio.
+  await page.addInitScript(() => {
+    class Recognition {
+      onresult?: (e: unknown) => void;
+      onend?: () => void;
+      start() {
+        this.onresult?.({ results: [[{ transcript: 'हाँ' }]] });
+        this.onend?.();
+      }
+      abort() {
+        this.onend?.();
+      }
+    }
+    Object.defineProperty(window, 'SpeechRecognition', { value: Recognition });
+    Object.defineProperty(window, 'speechSynthesis', {
+      value: {
+        cancel() {},
+        speak() {
+          document.documentElement.dataset.spoken = 'true';
+        },
+      },
+    });
+  });
+  await account(page);
+  await link(page, 'My profile').click();
+  await button(page, 'Add address').click();
+  await page.getByLabel('Street address').fill('1 Test Street');
+  await page.getByLabel('PIN code').fill('560001');
+  await button(page, 'Save address').click();
+  await expect(page.getByText(/1 Test Street/)).toBeVisible();
+  await link(page, 'Genie').click();
+  if (process.env.TWIGGY_TEST_LIVE === '1') {
+    await page
+      .getByLabel('Message Genie')
+      .fill('Recommend vegetarian Chinese dishes under ₹600 with no peanuts');
+    await button(page, 'Send message').click();
+  } else await button(page, 'Chinese').click();
+  await button(page, 'Add option 1').click({ timeout: 55000 });
+  // The trace becomes visible on dispatch. Reload only after the acknowledged turn has been saved.
+  await expect(page.getByText('Cart updated.', { exact: true })).toBeVisible();
+  await expect(page.locator('summary').filter({ hasText: 'add_to_cart' })).toBeVisible();
+  await page.reload();
+  await expect(page.locator('summary').filter({ hasText: 'add_to_cart' })).toBeVisible();
+  await button(page, 'Voice output').click();
+  await button(page, 'Review with Genie').click();
+  await expect(button(page, 'Yes, place order')).toBeVisible();
+  await expect(page.locator('html')).toHaveAttribute('data-spoken', 'true');
+  await button(page, 'Voice input').click();
+  await expect(page.getByLabel('Message Genie')).toHaveValue('हाँ');
+  await expect(page.locator('summary').filter({ hasText: 'place_order' })).toHaveCount(0);
+  expect((await (await page.request.get('/api/shop/orders')).json()).items).toHaveLength(0);
+  await button(page, 'Send message').click();
+  await expect(page.getByText(/Order placed\. Payment/)).toBeVisible();
+  await expect(page.locator('summary').filter({ hasText: 'place_order' })).toHaveCount(1);
+  await expect(page.getByText(/Live · #/)).toBeVisible();
+  await expect(page.locator('summary').filter({ hasText: 'track_order' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/Order placed\. Payment/)).toBeVisible();
+  await expect(button(page, 'Yes, place order')).toHaveCount(0);
+});
 test('Cookie refresh, cross-origin rejection and access boundaries', async ({ page, context }) => {
   await account(page);
   const refreshed = await page.request.post('/api/shop/auth/refresh', {

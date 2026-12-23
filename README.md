@@ -2,7 +2,7 @@
 
 Find meals that fit your diet, allergens and budget. Order through the Twiggy storefront or connect an external assistant to the authenticated Streamable HTTP MCP server.
 
-> **Phase 5** — The web storefront uses the [Commerce API](docs/API.md). The Supabase development catalog has 120 official restaurants and 3,000 dishes. The [MCP gateway](#connect-an-mcp-client) exposes all eight tools. Genie supports direct keyword search through MCP. The conversational agent, hosting, bonus integrations and M6 evaluations are pending.
+> **Phase 6** — The [Genie agent](#talk-to-genie) uses Gemini and all eight authenticated [MCP tools](#connect-an-mcp-client). The storefront uses the [Commerce API](docs/API.md). Development data includes 120 official restaurants and 3,000 dishes. Hosting, shared carts, weather and time suggestions, and M6 evaluations are pending.
 
 ## Monorepo Structure
 
@@ -106,11 +106,28 @@ After database setup, run `npm run dev` from the root. Open [Twiggy Genie](http:
 2. Explore restaurants by dish, cuisine, diet, rating, price or ETA. Results respect your profile. Dish prices exclude fees. The server checks the full total against your budget. ETAs fall back to the city centre without address coordinates. Food images are original generated illustrations of cuisines. All ratings, menu items, hours and availability come from the catalog.
 3. Add dishes from one restaurant. Change quantities, remove a line or choose **Swap** to replace it atomically. Changing restaurants requires explicit approval. The coupon form validates codes through the API. The official dataset supplies no coupons.
 4. Add a matching address and review the itemized server quote. Say yes using the confirmation button. Orders above ₹2,000 require a second approval. Previews expire in five minutes. Payments and delivery are simulated. Track, cancel eligible orders or reorder from history.
-5. In [Genie](http://localhost:3000/genie), search a keyword such as Chinese and expand the real `search_restaurants` trace. Searches stay in memory until reload, a profile update or sign-out. The side cart and preview use the same Commerce API as the menu. Natural-language chat, streaming, memory and pushed updates await Phase 6. Voice controls are disabled. [Group order](http://localhost:3000/group) splits a personal cart estimate locally. Invites, shared editing, Hinglish and weather or time suggestions remain planned.
+5. Open [Genie](http://localhost:3000/genie) to order conversationally. [Group order](http://localhost:3000/group) estimates a split of your personal cart. Sharing and inviting other users remain planned.
+
+## Talk to Genie
+
+Set `GOOGLE_GENERATIVE_AI_API_KEY` in the ignored root `.env` or `apps/web/.env.local`. Select a [Gemini model](https://ai.google.dev/gemini-api/docs/models) using `GEMINI_MODEL` if needed. The tested default is `gemini-3.1-flash-lite`. Use an independent random `GENIE_STATE_SECRET` of at least 32 bytes for durable chat history across model key changes. Restart the web service after editing settings. Server variables must never have a `NEXT_PUBLIC_` prefix. The [Vercel AI SDK Google provider](https://ai-sdk.dev/providers/ai-sdk-providers/google-generative-ai) runs on the server.
+
+1. Sign in, save a default delivery address in your city and open Genie. Try “Recommend vegetarian Chinese dishes under ₹1,000 in 60 minutes, no peanuts.” Expand a tool name to inspect a real call and its latency. Options change with your profile and the live menu.
+2. Try “Pehla option cart mein daal do”, then “make it two”. Ask for a milder swap or remove a dish by name. If a line is ambiguous, specify which one. The current conversation keeps dietary, allergen, budget and ETA restrictions. Start a new chat to reset conversational constraints. Saved profile restrictions still apply.
+3. Ask “मुझे ऑर्डर की समीक्षा दिखाओ” or choose **Review with Genie**. Check the itemized quote for the default address and simulated UPI. Reply “yes”, “हाँ” or “haan” in a separate message, or press the approval button. Above ₹2,000 there is one more approval. Reloading, editing the cart or changing profile settings requires a fresh preview.
+4. Ask “Where is my order?” for live status. “Cancel that order” asks for confirmation before cancelling. **My usual** rebuilds your most frequent delivered basket in an empty cart after checking its current eligibility and availability. It still requires a preview and approval.
+
+Use the language selector for English, Hindi or Hinglish. The microphone fills the composer. Check the transcript and press Send. The speaker reads new responses aloud when enabled. Browser support, recognition services, microphone permission and installed voices vary. Your browser may send audio to its recognition service. Do not include passwords, payment details or other secrets in messages. Gemini receives your text, limited recent context, city, food preferences and relevant catalog labels. Auth credentials, delivery addresses and approval proofs are excluded from model context.
+
+Up to six encrypted conversations with at most 12 turns each are stored in this browser. **Clear history** removes them. Order-based preferences remain in your account. When no model is configured, quick searches and manual cart controls remain usable. Natural-language requests report a configuration error.
 
 ### Browser tests
 
 Install the [official inputs](docs/DATA_IMPORT.md) locally. Run `npm run build`, then `npx playwright install chromium` and `npm run test:e2e`. To use an installed Chrome instead, set `PLAYWRIGHT_CHANNEL=chrome` in your environment. Playwright starts the production web build on loopback port 3210, the real API and MCP gateway on temporary ports, and a disposable migrated PGlite database seeded from the official inputs. It uses fresh test accounts. No hosted account, database or model key is required.
+
+### Optional live Gemini checks
+
+With the official inputs, an API key and the shared package available, `npm run test:genie:live` uses a disposable catalog and the real Gemini provider, SDK client and MCP server. It exercises a multi-turn conversation from recommendations to cancellation. To exercise the production web route too, run `npm run build`, set `TWIGGY_TEST_LIVE=1` and run `npm run test:e2e -- --grep "Genie restores"`. Unset the flag afterwards. These opt-in checks send test messages to Google and consume provider quota. Normal browser tests disable Gemini. Browser speech events are injected for repeatability.
 
 ## Connect an MCP client
 
@@ -175,6 +192,12 @@ npm run test:inspector
 On Windows x64 with an older Node installation, include `node-win-x64@24.24.0` in the same install command. The script automatically selects that local runtime. The [Inspector CLI](https://github.com/modelcontextprotocol/inspector/blob/main/docs/cli-smoke-testing.md) performs discovery and calls every tool. The script checks the returned schemas, totals, order state and refund.
 
 ## Evaluation status
+
+**Phase 6 validation, 23 December 2026.** Typecheck, lint and production builds passed. Vitest passed 68/68 in nine files, including the existing 57. Playwright passed 6/6 in Chrome, including the five storefront scenarios. The eleven new Vitest tests use explicit plans with a real gateway and isolated API to check consent, tampering, user isolation, catalog injection, Jain and allergen rules, budget, timing, atomic edits, delivered-order preferences, timeouts and call limits.
+
+**Live checks.** Gemini 3.1 Flash-Lite completed the eight-turn ordering script through all eight MCP tools. Two additional model requests successfully removed biryani and swapped paneer for a milder dish. Two repeat conversations timed out. After adding a single retry for a timed-out planning request, the eight-turn run passed again. A retry can consume extra provider quota. Genie does not retry cart changes or order placement.
+
+The optional live Chrome scenario passed with a real Gemini recommendation request, history restoration, explicit Send after a Hindi transcript, simulated order placement and a live MCP tracking update. Browser speech events were injected. Physical microphone recognition and audible output still need device testing. These are integration checks on a disposable copy of the official data. They do not measure M6 task success.
 
 **Phase 5 validation, 23 December 2026.** Typecheck, lint and all production builds passed. Vitest passed all 57 existing tests across eight files. Playwright passed 5/5 in Chrome against the production frontend and an isolated official catalog. Coverage included registration, onboarding, sign-in, filters, closed restaurants, budget limits, menu browsing, cart quantity and replacement, confirmation, high-value approval, tracking, history, cancellation, reorder, live MCP search and session boundaries. The tests checked layouts at 320, 390, 810 and 1440 pixels. No hosted deployment or real payment was tested.
 

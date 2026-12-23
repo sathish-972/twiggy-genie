@@ -90,27 +90,38 @@ export class ShopError extends Error {
   }
 }
 let refreshing: Promise<Response> | undefined;
-function request(path: string, method: string, body?: unknown) {
+function request(path: string, method: string, body?: unknown, signal?: AbortSignal) {
   return fetch('/api/shop/' + path, {
     method,
+    signal,
     cache: 'no-store',
     headers: { 'Content-Type': 'application/json' },
     body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
   });
 }
-export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  let res = await request(path, method, body);
+export async function shopResponse(
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<Response> {
+  let res = await request(path, method, body, signal);
   if (res.status === 401 && !['auth/login', 'auth/logout', 'auth/register'].includes(path)) {
     refreshing ??= request('auth/refresh', 'POST').finally(() => {
       refreshing = undefined;
     });
     const renewed = await refreshing;
-    if (renewed.ok) res = await request(path, method, body);
+    if (renewed.ok) res = await request(path, method, body, signal);
     else if (renewed.status === 401) window.dispatchEvent(new Event('signed-out'));
     else throw new ShopError('UNAVAILABLE', renewed.status);
   }
-  const data = await res.json();
-  if (!res.ok) throw new ShopError(data?.error?.code ?? 'UNAVAILABLE', res.status);
-  return data;
+  if (!res.ok) {
+    const data = await res.json();
+    throw new ShopError(data?.error?.code ?? 'UNAVAILABLE', res.status);
+  }
+  return res;
+}
+export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+  return (await shopResponse(path, method, body)).json();
 }
 export const message = (e: unknown) => (e instanceof ShopError ? e.message : problems.UNAVAILABLE!);
