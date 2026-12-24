@@ -26,6 +26,15 @@ const settings = z
     }),
     JWT_SECRET: secret,
     JWT_REFRESH_SECRET: secret,
+    SERVICE_PROXY_SECRET: secret.optional(),
+    DATABASE_CA_BASE64: z.base64().optional(),
+    RAILWAY_PUBLIC_DOMAIN: z
+      .string()
+      .regex(/^[a-z0-9.-]+$/)
+      .optional(),
+    GENIE_USER_TURNS_PER_MINUTE: z.coerce.number().int().positive().default(8),
+    GENIE_TOTAL_TURNS_PER_MINUTE: z.coerce.number().int().positive().default(24),
+    GENIE_TOTAL_TURNS_PER_DAY: z.coerce.number().int().positive().default(500),
     JWT_EXPIRES_IN: duration.default(900).pipe(z.number().max(86400)),
     JWT_REFRESH_EXPIRES_IN: duration.default(604800).pipe(z.number().max(90 * 86400)),
     BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(10).max(15).default(12),
@@ -43,7 +52,18 @@ const settings = z
     PORT: z.coerce.number().int().min(1).max(65535).optional(),
     NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   })
-  .refine((v) => v.JWT_SECRET !== v.JWT_REFRESH_SECRET);
+  .refine((v) => new Set([v.JWT_SECRET, v.JWT_REFRESH_SECRET, v.SERVICE_PROXY_SECRET]).size === 3)
+  .refine((v) => {
+    if (v.NODE_ENV !== 'production') return true;
+    const u = new URL(v.DATABASE_URL);
+    return Boolean(
+      v.SERVICE_PROXY_SECRET &&
+        v.CORS_ALLOWED_ORIGINS.every((x) => x.startsWith('https://')) &&
+        u.searchParams.get('sslmode') === 'verify-full' &&
+        [...u.searchParams.keys()].every((key) => ['sslmode', 'sslrootcert'].includes(key)) &&
+        u.searchParams.getAll('sslmode').length === 1,
+    );
+  });
 export type Config = z.infer<typeof settings>;
 
 export function readConfig(env: NodeJS.ProcessEnv): Config {
@@ -58,9 +78,20 @@ export interface Services {
   config: Config;
   transaction<T>(work: (sql: Sql) => Promise<T>): Promise<T>;
 }
+export function connectionOptions(config: Config) {
+  if (!config.DATABASE_CA_BASE64) return { connectionString: config.DATABASE_URL };
+  const url = new URL(config.DATABASE_URL);
+  // pg replaces its ssl object when TLS query parameters are present.
+  if (url.searchParams.get('sslmode') !== 'verify-full') throw new Error('Verified TLS required');
+  url.searchParams.delete('sslmode');
+  url.searchParams.delete('sslrootcert');
+  const ca = Buffer.from(config.DATABASE_CA_BASE64, 'base64').toString('utf8');
+  if (!ca.includes('-----BEGIN CERTIFICATE-----')) throw new Error('Invalid database CA');
+  return { connectionString: url.href, ssl: { ca, rejectUnauthorized: true } };
+}
 export function openDatabase(config: Config) {
   const pool = new Pool({
-    connectionString: config.DATABASE_URL,
+    ...connectionOptions(config),
     max: 8,
     connectionTimeoutMillis: 10000,
     statement_timeout: 15000,

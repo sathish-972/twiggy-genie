@@ -1,4 +1,5 @@
 import express, { type Express, type ErrorRequestHandler } from 'express';
+import { isIP } from 'node:net';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { z } from 'zod';
@@ -24,6 +25,11 @@ const origin = z.url().refine((value) => {
 const settings = z.object({
   API_BASE_URL: origin.default('http://127.0.0.1:4000'),
   MCP_BASE_URL: origin.optional(),
+  SERVICE_PROXY_SECRET: z.string().min(32).optional(),
+  RAILWAY_PUBLIC_DOMAIN: z
+    .string()
+    .regex(/^[a-z0-9.-]+$/)
+    .optional(),
   MCP_ALLOWED_ORIGINS: z
     .string()
     .default('http://localhost:3000')
@@ -38,14 +44,37 @@ export function createMcpBootstrapApp(env: NodeJS.ProcessEnv = process.env): Exp
   if (!parsed.success) throw new Error('Invalid MCP service origins.');
   const config = parsed.data;
   const external = config.MCP_BASE_URL && new URL(config.MCP_BASE_URL);
+  if (
+    env.NODE_ENV === 'production' &&
+    (!external ||
+      external.protocol !== 'https:' ||
+      !config.API_BASE_URL.startsWith('https://') ||
+      !config.SERVICE_PROXY_SECRET ||
+      config.MCP_ALLOWED_ORIGINS.some((value) => !value.startsWith('https://')) ||
+      (config.RAILWAY_PUBLIC_DOMAIN && external.host !== config.RAILWAY_PUBLIC_DOMAIN))
+  )
+    throw new Error('Invalid production gateway configuration.');
   const app = express();
   app.disable('x-powered-by');
+  app.set('trust proxy', false);
+  app.get('/health', (_req, res) => {
+    const payload: HealthResponse = {
+      status: 'ok',
+      service: 'mcp',
+      version: '0.1.0',
+      timestamp: new Date().toISOString(),
+    };
+    res.set('Cache-Control', 'no-store').json(payload);
+  });
   app.use((req, res, next) => {
     res.set('Cache-Control', 'no-store').set('X-Content-Type-Options', 'nosniff');
     const host = req.headers.host?.toLowerCase();
-    const local = loopback.some((name) => host === name + ':' + req.socket.localPort);
+    const local =
+      env.NODE_ENV !== 'production' &&
+      loopback.some((name) => host === name + ':' + req.socket.localPort);
     const from = req.headers.origin;
     if (
+      (config.RAILWAY_PUBLIC_DOMAIN && req.get('x-forwarded-proto') !== 'https') ||
       (!local && (!external || host !== external.host)) ||
       (from && from !== config.MCP_BASE_URL && !config.MCP_ALLOWED_ORIGINS.includes(from))
     ) {
@@ -69,22 +98,23 @@ export function createMcpBootstrapApp(env: NodeJS.ProcessEnv = process.env): Exp
   });
   app.use(express.json({ limit: '256kb' }));
 
-  app.get('/health', (_req, res) => {
-    const payload: HealthResponse = {
-      status: 'ok',
-      service: 'mcp',
-      version: '0.1.0',
-      timestamp: new Date().toISOString(),
-    };
-    res.json(payload);
-  });
+  function commerce(ip?: string, header?: string) {
+    const key = config.SERVICE_PROXY_SECRET;
+    const visitor = config.RAILWAY_PUBLIC_DOMAIN && key && ip && isIP(ip) ? { key, ip } : undefined;
+    return new Commerce(config.API_BASE_URL, header, visitor);
+  }
 
   app.post(REQUIRED_API_ENDPOINTS.EVAL_TOKEN, async (req, res) => {
     z.strictObject({}).parse(req.query);
     const profile = evalTokenRequestSchema.parse(req.body);
-    const api = new Commerce(config.API_BASE_URL);
+    const api = commerce(req.get('x-real-ip'));
     res.json(
-      await api.request(REQUIRED_API_ENDPOINTS.EVAL_TOKEN, evalTokenResponseSchema, 'POST', profile),
+      await api.request(
+        REQUIRED_API_ENDPOINTS.EVAL_TOKEN,
+        evalTokenResponseSchema,
+        'POST',
+        profile,
+      ),
     );
   });
 
@@ -92,7 +122,7 @@ export function createMcpBootstrapApp(env: NodeJS.ProcessEnv = process.env): Exp
     const header = req.headers.authorization;
     if (!header || !bearer.test(header)) throw new CommerceError('UNAUTHORIZED', 401);
     z.strictObject({}).parse(req.query);
-    const api = new Commerce(config.API_BASE_URL, header);
+    const api = commerce(req.get('x-real-ip'), header);
     // Validate even initialization, discovery and notifications. The API also
     // authenticates each commerce operation and checks live session revocation.
     await api.request('/api/v1/auth/me', identity);

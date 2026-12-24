@@ -10,6 +10,7 @@ import { mountCart } from './cart.js';
 import { mountCheckout } from './checkout.js';
 import { mountOrders } from './orders.js';
 import { mountGroups } from './groups.js';
+import { clientKey, genieBudget, trustedProxy } from './limits.js';
 import helmet from 'helmet';
 import cors from 'cors';
 import { DEFAULT_PORTS, type HealthResponse } from '@twiggy-genie/shared';
@@ -21,6 +22,7 @@ export function createApp(services?: Services): Express {
     `http://localhost:${DEFAULT_PORTS.WEB}`,
   ];
   app.disable('x-powered-by');
+  app.set('trust proxy', false);
   app.set('json escape', true);
   app.use((req, res, next) => {
     const requestId = randomUUID();
@@ -42,6 +44,7 @@ export function createApp(services?: Services): Express {
   });
   const limiter = (limit: number) =>
     rateLimit({
+      keyGenerator: (req) => clientKey(req, services?.config),
       windowMs: services?.config.RATE_LIMIT_WINDOW_MS ?? 60000,
       limit,
       standardHeaders: 'draft-7',
@@ -50,6 +53,22 @@ export function createApp(services?: Services): Express {
     });
 
   app.use(helmet());
+  app.get('/health', (_req, res) => {
+    const payload: HealthResponse = {
+      status: 'ok',
+      service: 'api',
+      version: '0.1.0',
+      timestamp: new Date().toISOString(),
+    };
+    res.json(payload);
+  });
+  const domain = services?.config.RAILWAY_PUBLIC_DOMAIN;
+  if (domain)
+    app.use((req, _res, next) => {
+      if (req.get('host') !== domain || req.get('x-forwarded-proto') !== 'https')
+        return next(new ApiError('FORBIDDEN', 403));
+      next();
+    });
   app.use(limiter(services?.config.RATE_LIMIT_MAX_REQUESTS ?? 120));
   app.use((req, _res, next) => {
     const origin = req.headers.origin;
@@ -63,19 +82,39 @@ export function createApp(services?: Services): Express {
   );
   app.use(express.json({ limit: '1mb' }));
 
-  app.get('/health', (_req, res) => {
-    const payload: HealthResponse = {
-      status: 'ok',
-      service: 'api',
-      version: '0.1.0',
-      timestamp: new Date().toISOString(),
-    };
-    res.json(payload);
-  });
-
   if (services) {
     const route = authenticated(services);
-    mountAuth(app, services, route, limiter(services.config.AUTH_RATE_LIMIT_MAX_REQUESTS));
+    const budget = genieBudget(services.config);
+    app.get(
+      '/api/v1/auth/genie',
+      (req, _res, next) => {
+        next(trustedProxy(req, services.config) ? undefined : new ApiError('FORBIDDEN', 403));
+      },
+      route(async ({ user }) => {
+        budget(user.id);
+        return user;
+      }),
+    );
+    app.get('/ready', async (_req, res) => {
+      try {
+        await services.transaction(async (sql) => {
+          const {
+            rows: [row],
+          } = await sql.query('SELECT count(*)::integer AS applied FROM schema_migrations');
+          if (row?.applied < 5 || !row) throw new Error('Migrations unavailable');
+        });
+        res.json({ status: 'ok' });
+      } catch {
+        res.status(503).json({ status: 'unavailable' });
+      }
+    });
+    mountAuth(
+      app,
+      services,
+      route,
+      limiter(services.config.AUTH_RATE_LIMIT_MAX_REQUESTS),
+      services.config.NODE_ENV === 'production' ? limiter(60) : undefined,
+    );
     mountAddresses(app, route);
     mountCatalog(app, route);
     mountCart(app, route);

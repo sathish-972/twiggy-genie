@@ -4,6 +4,11 @@ import { origin as base } from '@/lib/genie/mcp';
 import { userPublicSchema } from '@twiggy-genie/shared';
 import { z } from 'zod';
 import { localPicks } from '@/lib/weather';
+import { requestSchema } from '@/lib/genie/protocol';
+import { isIP } from 'node:net';
+
+export const runtime = 'nodejs';
+export const maxDuration = 75;
 
 const session = z.object({
   user: userPublicSchema,
@@ -25,8 +30,30 @@ const access = 'twiggy-access',
   refresh = 'twiggy-refresh';
 function revoke(res: NextResponse) {
   for (const key of [access, refresh])
-    res.cookies.set(key, '', { path: '/api/shop', maxAge: 0, httpOnly: true, sameSite: 'strict' });
+    res.cookies.set(key, '', {
+      path: '/api/shop',
+      maxAge: 0,
+      httpOnly: true,
+      sameSite: 'strict',
+      secure: process.env.VERCEL === '1',
+    });
   return res;
+}
+async function readBody(req: NextRequest, max: number) {
+  const reader = req.body?.getReader();
+  if (!reader) throw new SyntaxError();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if ((size += value.byteLength) > max) {
+      await reader.cancel();
+      throw new RangeError();
+    }
+    chunks.push(value);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
 async function handle(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
@@ -34,10 +61,24 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ path: st
   const method = req.method;
   if (!routes[method]?.test(path)) return error('NOT_FOUND', 404);
   const origin = req.headers.get('origin');
+  const hosted = process.env.VERCEL === '1';
+  const clientOrigin = hosted
+    ? process.env.WEB_ORIGIN
+    : new URL(req.url).protocol + '//' + req.headers.get('host');
+  if (
+    hosted &&
+    (!clientOrigin?.startsWith('https://') ||
+      'https://' + req.headers.get('host') !== clientOrigin ||
+      !process.env.API_BASE_URL?.startsWith('https://') ||
+      !process.env.MCP_BASE_URL?.startsWith('https://') ||
+      (process.env.GENIE_STATE_SECRET?.length ?? 0) < 32 ||
+      (process.env.SERVICE_PROXY_SECRET?.length ?? 0) < 32)
+  )
+    return error('UNAVAILABLE', 503);
   if (
     method !== 'GET' &&
     (!origin ||
-      new URL(req.url).protocol + '//' + req.headers.get('host') !== origin ||
+      clientOrigin !== origin ||
       req.headers.get('content-type')?.split(';')[0] !== 'application/json')
   )
     return error('FORBIDDEN', 403);
@@ -50,18 +91,21 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ path: st
     if (!signin && !rotate && !logout && !token) return error('UNAUTHORIZED', 401);
     if ((logout || rotate) && !renewal)
       return logout ? revoke(json({ revoked: false })) : error('UNAUTHORIZED', 401);
-    if (Number(req.headers.get('content-length')) > (path === 'genie' ? 110000 : 32768))
-      return error('VALIDATION_ERROR', 413);
+    const max = path === 'genie' ? 110000 : 32768;
+    if (Number(req.headers.get('content-length')) > max) return error('VALIDATION_ERROR', 413);
     const body =
       method === 'GET'
         ? undefined
         : logout || rotate
           ? { refreshToken: renewal }
-          : await req.json();
+          : await readBody(req, max);
     const host = base.parse(process.env.API_BASE_URL ?? 'http://127.0.0.1:4000');
     const tool = path === 'genie';
     const events = path.endsWith('/events');
-    const url = new URL('/api/v1/' + (tool ? 'auth/me' : path), host);
+    const proxy = hosted && process.env.SERVICE_PROXY_SECRET;
+    const ip = req.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim();
+    const charge = tool && proxy && requestSchema.parse(body).mode === 'chat';
+    const url = new URL('/api/v1/' + (tool ? (charge ? 'auth/genie' : 'auth/me') : path), host);
     if (!tool && method === 'GET') url.search = req.nextUrl.search;
     const response = await fetch(url, {
       method: tool ? 'GET' : method,
@@ -71,6 +115,8 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ path: st
         ? AbortSignal.any([req.signal, AbortSignal.timeout(35000)])
         : AbortSignal.timeout(15000),
       headers: {
+        ...(proxy && { 'x-twiggy-proxy': proxy }),
+        ...(proxy && ip && isIP(ip) && { 'x-twiggy-visitor': ip }),
         'content-type': 'application/json',
         ...(!signin && !rotate && !logout ? { Authorization: 'Bearer ' + token } : {}),
       },
@@ -107,6 +153,7 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ path: st
     return json(data, response.status);
   } catch (e) {
     if (logout) return revoke(json({ revoked: false }));
+    if (e instanceof RangeError) return error('VALIDATION_ERROR', 413);
     return e instanceof SyntaxError || e instanceof z.ZodError
       ? error('VALIDATION_ERROR', 400)
       : error('UNAVAILABLE', 502);

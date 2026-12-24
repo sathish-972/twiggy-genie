@@ -18,6 +18,7 @@ export class Commerce {
   constructor(
     private readonly origin: string,
     private readonly authorization?: string,
+    private readonly visitor?: { key: string; ip: string },
   ) {}
 
   async request<T extends z.ZodType>(
@@ -32,6 +33,10 @@ export class Commerce {
         redirect: 'error',
         signal: AbortSignal.timeout(15000),
         headers: {
+          ...(this.visitor && {
+            'x-twiggy-proxy': this.visitor.key,
+            'x-twiggy-visitor': this.visitor.ip,
+          }),
           ...(this.authorization && { authorization: this.authorization }),
           ...(body !== undefined && { 'content-type': 'application/json' }),
         },

@@ -68,12 +68,32 @@ function check(ok: unknown): asserts ok {
   if (!ok) throw new Error('Unexpected Inspector result');
 }
 let phase = 'setup';
+function hostedGateway(value: string) {
+  const origin = z.url({ protocol: /^https$/ }).parse(value);
+  check(new URL(origin).origin === origin);
+  return {
+    endpoint: origin + '/mcp',
+    async token() {
+      const response = await fetch(origin + '/api/eval/token', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ city: 'Bengaluru', diet: 'veg', allergens: ['peanut'], budget: 500 }),
+        signal: AbortSignal.timeout(30000),
+        redirect: 'error',
+      });
+      check(response.ok);
+      return z.object({ token: z.string().min(1) }).parse(await response.json()).token;
+    },
+    async close() {},
+  };
+}
 async function run() {
   check(existsSync(entry));
   const official = existsSync(resolve(root, 'data/official/dishes.json'));
-  const service = await startMcpFixture(official);
+  const target = process.argv[2];
+  const service = target ? hostedGateway(target) : await startMcpFixture(official);
   try {
-    console.log('Inspector fixture:', official ? 'official' : 'synthetic');
+    console.log('Inspector target:', target ? 'public HTTPS' : official ? 'official' : 'synthetic');
     const token = await service.token();
     const args = [
       '--server-url',

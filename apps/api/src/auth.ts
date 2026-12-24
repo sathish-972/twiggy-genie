@@ -176,14 +176,16 @@ export function authenticated({ transaction, config }: Services): Route {
     };
 }
 
-export function mountAuth(app: Express, services: Services, route: Route, limit: RequestHandler) {
+export function mountAuth(
+  app: Express, services: Services, route: Route, limit: RequestHandler, evaluate = limit,
+) {
   const { config: c, transaction } = services;
   const base = '/api/v1/auth';
   const onlyBody: RequestHandler = (req, _res, next) => {
     empty.parse(req.query);
     next();
   };
-  app.post(REQUIRED_API_ENDPOINTS.EVAL_TOKEN, limit, onlyBody, async (req, res) => {
+  app.post(REQUIRED_API_ENDPOINTS.EVAL_TOKEN, evaluate, onlyBody, async (req, res) => {
     const input = evalTokenRequestSchema.parse(req.body);
     const user = await transaction((sql) =>
       createUser(sql, {
