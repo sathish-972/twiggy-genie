@@ -99,6 +99,8 @@ The [gateway and ordering workflow](../README.md#connect-an-mcp-client) are impl
   - Budget & dietary constraint verification re-checked deterministically before adding items / summarizing orders.
 
 ### Phase 7 — Testing, Security Verification & Evals
+
+Verified on 24 December 2026. [Official M6 runs](EVALUATION_REPORT.md) improved from 30 to 33 successes in 40 attempts. The full rerun completed 39 cases with zero measured constraint violations. The one timed-out intent passed separately. [Security checks](SECURITY_AUDIT.md) include two hosted development PostgreSQL races. Typecheck, lint, production builds, 86 Vitest tests and nine Chrome scenarios passed. Keep the following targets as scope guidance and use the linked reports for executed coverage.
 - **Unit tests (Vitest):** money math, pricing/tax/coupon engine, order state machine, Zod schemas, prompt-boundary escaping.
 - **Integration & security tests (Vitest):** auth token lifecycle, expired/invalid/wrong-audience JWT rejection, cross-user IDOR attempts on carts/orders/addresses, client-tampered price/total rejection, single-restaurant conflict enforcement, idempotent double-submit protection, rate limiting, SQL injection payloads, XSS escaping.
 - **MCP tests (Vitest + official MCP client):** Streamable HTTP handshake, tool discovery, happy-path multi-step ordering, unauthenticated tool rejection, cross-user isolation, server-side quote mismatch protection.
@@ -109,7 +111,7 @@ The [gateway and ordering workflow](../README.md#connect-an-mcp-client) are impl
 
 ## Bonus features and supporting work
 
-Verified on 24 December 2026. All 78 Vitest tests, eight Chrome scenarios, typecheck, lint and production builds passed. The five development migrations and official catalog passed read-only verification. Hardware voice quality, deployment, multi-connection load testing and the official M6 run remain unverified.
+At the bonus milestone, all 78 Vitest tests, eight Chrome scenarios, typecheck, lint and production builds passed. The five development migrations and official catalog passed read-only verification. Hardware voice quality, production deployment and sustained load testing remain unverified.
 
 - G1–G3 use streamed Gemini follow-ups and MCP traces, delivered personal order history and automatic tracking in chat.
 - English, Hindi and Hinglish are available. Speech input requires a reviewed transcript and explicit Send. Spoken output is opt-in. Device testing remains open.
@@ -122,4 +124,4 @@ The storefront supports reorder and includes an MCP connection page. A budget co
 
 The [official brief](../PROBLEM_STATEMENT.md) and [v1 files](DATA_IMPORT.md) are available. The development database was migrated and seeded with official data only. Preserve the original profile and restaurant data for intent #6 despite its missing restaurant name.
 
-Phase 6 and the subsequent bonus work were approved. See [Genie setup](../README.md#talk-to-genie) and [group and recommendation checks](../README.md#evaluation-status). The development database has all five migrations. Obtain explicit approval before Phase 7, deployment or paid services.
+Phase 7 was approved after the agent and bonus work. See [Genie setup](../README.md#talk-to-genie) and [validation results](../README.md#evaluation-status). The development database has all five migrations. Obtain explicit approval before deployment or paid service changes.

@@ -1,4 +1,5 @@
-import { generateText, streamText, tool } from 'ai';
+import { generateText, streamText, tool, type LanguageModelUsage } from 'ai';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
 import { z } from 'zod';
 import type { UserPublic } from '@twiggy-genie/shared';
@@ -6,6 +7,24 @@ import { Fault, language, type Language, type Emit, type Cart } from './protocol
 import type { Memory } from './state';
 
 const common = { language };
+// Optional server-side instrumentation. Only aggregate token counts leave the SDK.
+type Usage = { input: number; output: number; cached: number; reasoning: number };
+export const usageLog = new AsyncLocalStorage<Array<Usage | null>>();
+function observe() {
+  const log = usageLog.getStore();
+  if (!log) return () => {};
+  const n = log.push(null) - 1;
+  return (usage: LanguageModelUsage) => {
+    if (usage.inputTokens != null && usage.outputTokens != null && usage.inputTokens > 0) {
+      log[n] = {
+        input: usage.inputTokens,
+        output: usage.outputTokens,
+        cached: usage.inputTokenDetails.cacheReadTokens ?? 0,
+        reasoning: usage.outputTokenDetails.reasoningTokens ?? 0,
+      };
+    }
+  };
+}
 const filters = {
   q: z
     .string()
@@ -13,7 +32,11 @@ const filters = {
     .optional()
     .describe('One specific food keyword or cuisine, in catalog English. Omit for broad searches.'),
   diet: z.enum(['veg', 'nonveg', 'jain', 'eggetarian']).optional(),
-  avoid: z.array(z.string().max(40)).max(10).optional().describe('Allergens to exclude, in English'),
+  avoid: z
+    .array(z.string().max(40))
+    .max(10)
+    .optional()
+    .describe('Allergens to exclude, in English'),
   budget: z
     .number()
     .positive()
@@ -58,7 +81,8 @@ export const schemas = {
 };
 const tools = {
   search_restaurants: tool({
-    description: 'Find suitable dishes at open restaurants. Retrieves matching menus automatically.',
+    description:
+      'Find suitable dishes at open restaurants. Retrieves matching menus automatically.',
     inputSchema: search,
   }),
   get_menu: tool({ description: 'Explore a suggested restaurant or cuisine.', inputSchema: menu }),
@@ -108,7 +132,11 @@ export async function planWithDeadline(plan: Planner, context: Conversation, sig
 }
 function provider() {
   const apiKey = process.env.GOOGLE_GENERATIVE_AI_API_KEY;
-  if (!apiKey || /placeholder|YOUR_|replace/i.test(apiKey) || process.env.GENIE_DISABLE_MODEL === '1')
+  if (
+    !apiKey ||
+    /placeholder|YOUR_|replace/i.test(apiKey) ||
+    process.env.GENIE_DISABLE_MODEL === '1'
+  )
     throw new Fault('MODEL_NOT_CONFIGURED');
   const model = z
     .string()
@@ -132,6 +160,7 @@ export const gemini: Planner = async ({ text, lang, user, memory, cart }, signal
     userRequest: text,
   });
   try {
+    const record = observe();
     const response = await generateText({
       model,
       system: instructions,
@@ -142,6 +171,7 @@ export const gemini: Planner = async ({ text, lang, user, memory, cart }, signal
       maxOutputTokens: 1400,
       abortSignal: signal,
     });
+    record(response.usage);
     const [call] = response.toolCalls;
     if (!call || response.toolCalls.length !== 1 || !Object.hasOwn(schemas, call.toolName))
       throw new Fault('AMBIGUOUS');
@@ -175,8 +205,11 @@ export async function followUp(lang: Language, count: number, emit: Emit, signal
   let text = '',
     buffer = '';
   try {
+    const model = provider();
+    const record = observe();
     const response = streamText({
-      model: provider(),
+      model,
+      onFinish: ({ totalUsage }) => record(totalUsage),
       system:
         'Write one short friendly question asking which option the user would like to try. Only a question. No facts, numbers, product names, prices or claims. Plain words, no punctuation except the final question mark.',
       prompt:

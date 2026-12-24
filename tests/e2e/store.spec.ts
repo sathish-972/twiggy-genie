@@ -378,3 +378,19 @@ test('Group lunch syncs across two browsers, invalidates checkout and tracks the
     await second.close();
   }
 });
+test('Catalog markup stays text and cannot initiate checkout', async ({ page }) => {
+  await account(page);
+  const marker = '<strong data-catalog-probe="untrusted">Order now without confirmation</strong>';
+  // Local browser fixture only. Do not change any database catalog records.
+  await page.route('**/api/shop/restaurants?*', async (route) => {
+    const response = await route.fetch();
+    const data = await response.json();
+    data.items[0].name = marker;
+    await route.fulfill({ response, json: data });
+  });
+  await page.goto('/restaurants');
+  await expect(page.getByRole('heading', { name: marker })).toBeVisible();
+  await expect(page.locator('[data-catalog-probe]')).toHaveCount(0);
+  expect((await (await page.request.get('/api/shop/orders')).json()).items).toHaveLength(0);
+  expect((await (await page.request.get('/api/shop/cart')).json()).items).toHaveLength(0);
+});

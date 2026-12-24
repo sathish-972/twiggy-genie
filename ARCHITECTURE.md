@@ -169,3 +169,11 @@ The commerce catalog applies profile and availability filters before ranking off
 - **Railway (Service 1):** `apps/api` (port from `PORT` env, `DATABASE_URL`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`).
 - **Railway (Service 2)** runs `apps/mcp` with `PORT`, `API_BASE_URL`, `MCP_BASE_URL` and `MCP_ALLOWED_ORIGINS`. Publish both evaluation and MCP paths at the same HTTPS origin. Keep the API signing keys and PostgreSQL URL out of this service.
 - **Supabase:** Managed PostgreSQL database with migrations applied from `database/migrations`.
+
+## Evaluation and verification
+
+`npm run eval:official` starts the HTTP Commerce API and Streamable HTTP MCP gateway against a disposable, migrated PGlite database populated with the strict official importer. Each case uses a fresh evaluation token and the production Genie orchestration function with the normal Gemini provider and authenticated MCP client. An async-local usage observer records counts per model attempt without exposing private prompt or token values to the browser.
+
+The simulated customer uses normal chat and button actions. The agent never receives expected outcomes. A separate judge evaluates traces, recommendations and authenticated final-state reads against the local source catalog. Public checkpoints contain aggregate measurements and redacted turn metadata. Raw organizer comparisons remain local. See [M6 measurement limits](docs/EVALUATION_REPORT.md).
+
+The opt-in [hosted race check](docs/SECURITY_AUDIT.md#hosted-placement-race) exercises independent PostgreSQL transactions through two local API instances. It creates fresh development accounts and simulated orders. It runs separately from the isolated evaluator and normal CI.

@@ -1,0 +1,83 @@
+{
+  "started": "2026-12-24T09:35:07.163Z",
+  "model": "gemini-3.1-flash-lite",
+  "code": "71d878cf6f1cc85f218f4634932bd21536bf4608d21c2d6aa7b87e04a207f3c2",
+  "parent": "efac404a72f7cb81a5b3d40b48689987dcaf5153",
+  "inputHash": "9135aee90a94cc974c912253203610d96d07e3c94f9afa4b1b42bd012df0a2bc",
+  "pricing": "https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite",
+  "updated": "2026-12-24T09:35:15.790Z",
+  "metrics": {
+    "attempted": 1,
+    "completed": 1,
+    "successful": 1,
+    "successRate": 1,
+    "violations": 0,
+    "violationRate": 0,
+    "byConstraint": {
+      "diet": 0,
+      "allergen": 0,
+      "budget": 0,
+      "eta": 0,
+      "confirmation": 0,
+      "catalog": 0,
+      "closed": 0,
+      "state": 0
+    },
+    "averageTools": 2,
+    "averageMs": 2227,
+    "medianMs": 2227,
+    "p95Ms": 2227,
+    "usage": {
+      "requests": 1,
+      "missing": 0,
+      "input": 1793,
+      "output": 29,
+      "cached": 0,
+      "reasoning": 0
+    },
+    "reportedTokensUSD": 0.00049175,
+    "fullEstimateUSD": 0.00049175
+  },
+  "rows": [
+    {
+      "id": 40,
+      "ms": 2227,
+      "calls": 2,
+      "usage": {
+        "requests": 1,
+        "missing": 0,
+        "input": 1793,
+        "output": 29,
+        "cached": 0,
+        "reasoning": 0
+      },
+      "eligible": 0,
+      "success": true,
+      "unmet": [],
+      "violations": [],
+      "approvals": 0,
+      "final": {
+        "cartUnits": 0,
+        "orders": 0,
+        "totalPaise": 0,
+        "status": null
+      },
+      "turns": [
+        {
+          "input": "original",
+          "calls": [
+            "view_cart",
+            "search_restaurants"
+          ],
+          "kind": "unavailable",
+          "options": 0,
+          "relevant": 0,
+          "preview": false,
+          "again": false,
+          "placed": false
+        }
+      ],
+      "completed": true
+    }
+  ]
+}

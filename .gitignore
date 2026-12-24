@@ -73,6 +73,7 @@ tmp/
 # Organizer inputs stay local. Public redistribution has not been confirmed.
 /data/official/
 /data/normalized/
+/evals/results/local/
 /database/seed/*_seed.sql
 catalog.normalized.json
 import.report.json

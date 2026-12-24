@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { type UserPublic, type mcp } from '@twiggy-genie/shared';
-import { Catalog, constraints, matchLine } from './catalog';
+import { Catalog, constraints, matchLine, foodQuery, lacksFoodDetail } from './catalog';
 import { Gateway } from './mcp';
 import { gemini, followUp, planWithDeadline, type Plan, type Planner } from './model';
 import {
@@ -17,7 +17,13 @@ import {
 } from './protocol';
 import { answer, vault, type Approval } from './state';
 
-export type Session = { user: UserPublic; token: string; api: URL; endpoint: URL; signal: AbortSignal };
+export type Session = {
+  user: UserPublic;
+  token: string;
+  api: URL;
+  endpoint: URL;
+  signal: AbortSignal;
+};
 const hash = (s: string) => createHash('sha256').update(s).digest('base64url');
 const receipt = (o: z.output<typeof mcp.order>) => ({
   id: o.id,
@@ -71,7 +77,12 @@ function question(lang: Language, missing: string) {
         'History mein kaunsa order number?',
       );
     default:
-      return local(lang, 'What would you like to eat?', 'आप क्या खाना चाहेंगे?', 'Kya khana chahenge?');
+      return local(
+        lang,
+        'What would you like to eat?',
+        'आप क्या खाना चाहेंगे?',
+        'Kya khana chahenge?',
+      );
   }
 }
 function manual(input: Input): Plan | undefined {
@@ -189,7 +200,10 @@ export async function runAgent(input: Input, session: Session, emit: Emit, plan:
     }
     if (!previous.preview || !previous.cart) throw new Fault('INVALID_CONTEXT');
     const cart = await current();
-    if (cart.cartVersion !== pending.version || JSON.stringify(cart) !== JSON.stringify(previous.cart))
+    if (
+      cart.cartVersion !== pending.version ||
+      JSON.stringify(cart) !== JSON.stringify(previous.cart)
+    )
       throw new Fault('CART_VERSION_MISMATCH');
     await new Catalog(gateway, memory.limits).checkCart(cart);
     if (pending.challenge && !pending.again) {
@@ -233,7 +247,8 @@ export async function runAgent(input: Input, session: Session, emit: Emit, plan:
     const cart = await current();
     const direct = manual(input);
     const action =
-      direct ?? (await planWithDeadline(plan, { text, lang: input.language, user, memory, cart }, signal));
+      direct ??
+      (await planWithDeadline(plan, { text, lang: input.language, user, memory, cart }, signal));
     turn.language =
       input.language !== 'en'
         ? input.language
@@ -253,6 +268,7 @@ export async function runAgent(input: Input, session: Session, emit: Emit, plan:
           'Koi matching dish available nahi hai. Dusri dish ya nayi chat try karein.',
         ),
       );
+    if (!direct && !memory.turns.length && lacksFoodDetail(text)) return ask('dish');
     if (action.name === 'clarify') return ask(action.args.missing);
     if (action.name === 'view_cart') {
       turn.cart = cart;
@@ -278,7 +294,8 @@ export async function runAgent(input: Input, session: Session, emit: Emit, plan:
       turn.order = receipt(info);
       if (!cancel)
         return done(say('Latest order status.', 'ऑर्डर की स्थिति।', 'Order ka latest status.'));
-      if (!['PLACED', 'ACCEPTED'].includes(info.status)) throw new Fault('INVALID_ORDER_TRANSITION');
+      if (!['PLACED', 'ACCEPTED'].includes(info.status))
+        throw new Fault('INVALID_ORDER_TRANSITION');
       turn.order.cancelPrompt = true;
       return done(say('Cancel this order?', 'यह ऑर्डर रद्द करूँ?', 'Ye order cancel kar doon?'), {
         ...gate(Date.now() + 60000),
@@ -286,7 +303,11 @@ export async function runAgent(input: Input, session: Session, emit: Emit, plan:
         orderId: info.id,
       });
     }
-    memory.limits = constraints(memory.limits, text, action.name === 'preview_order' ? {} : action.args);
+    memory.limits = constraints(
+      memory.limits,
+      text,
+      action.name === 'preview_order' ? {} : action.args,
+    );
     const catalog = new Catalog(gateway, memory.limits);
     if (action.name === 'preview_order') return await review(catalog, cart);
     async function present(options: Turn['picks']) {
@@ -303,10 +324,25 @@ export async function runAgent(input: Input, session: Session, emit: Emit, plan:
           : '';
       done(prompt || question(turn.language, 'choice'));
     }
+    const merchant =
+      !direct &&
+      text
+        .match(
+          /\b(?:order|get|choose|pick|recommend|menu)\s+from\s+([^,!?]{2,80})(?:[,!?]|$)/i,
+        )?.[1]
+        ?.trim();
+    if (merchant) return await present(await catalog.find(undefined, undefined, merchant));
     if (action.name === 'search_restaurants' || action.name === 'get_menu') {
       const selected =
-        action.name === 'get_menu' && action.args.choice ? picks[action.args.choice - 1] : undefined;
-      return await present(await catalog.find(action.args.q, selected?.restaurantId));
+        action.name === 'get_menu' && action.args.choice
+          ? picks[action.args.choice - 1]
+          : undefined;
+      return await present(
+        await catalog.find(
+          direct ? action.args.q : foodQuery(action.args.q, text),
+          selected?.restaurantId,
+        ),
+      );
     }
     const args = action.args;
     if (args.action === 'reorder') {
@@ -338,8 +374,10 @@ export async function runAgent(input: Input, session: Session, emit: Emit, plan:
           ? picks[0]
           : undefined;
       if (!option && args.q) {
-        const options = await catalog.find(args.q, cart.restaurantId ?? undefined);
+        const query = foodQuery(args.q, text);
+        const options = await catalog.find(query, cart.restaurantId ?? undefined);
         if (!options.length) return none();
+        if (!query) return await present(options);
         const exact = options.filter((i) => label(i.name).toLowerCase() === args.q!.toLowerCase());
         if (exact.length !== 1 && options.length > 1) return await present(options);
         option = exact[0] ?? options[0];
@@ -354,7 +392,8 @@ export async function runAgent(input: Input, session: Session, emit: Emit, plan:
       else if (args.action === 'update') {
         if (!args.quantity) return ask('quantity');
         const menu = await catalog.menu(cart.restaurantId!);
-        if (!menu.items.some((d) => d.id === old.menuItemId)) throw new Fault('CONSTRAINT_CONFLICT');
+        if (!menu.items.some((d) => d.id === old.menuItemId))
+          throw new Fault('CONSTRAINT_CONFLICT');
         if (
           !catalog.within(
             menu,

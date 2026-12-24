@@ -28,31 +28,55 @@ export function constraints(previous: Limits, text: string, fields: Criteria): L
     : /(?<!non[- ]?)\b(vegetarian|veg)\b|शाकाहारी/i.test(text)
       ? 'veg'
       : fields.diet;
-  const explicit = text.match(
-    /(?:under|below|within|budget(?: of)?|up to|₹|अंदर|से कम)\s*₹?\s*([\d,]+)/i,
-  );
+  const amounts = [
+    ...text.matchAll(
+      /(?:under|below|within|budget(?: of)?|up to|₹|अंदर|से कम)\s*₹?\s*(\d[\d,]*(?:\.\d{1,2})?)/gi,
+    ),
+  ].filter((m) => !/^\s*(?:min|मिनट)/i.test(text.slice(m.index + m[0].length)));
   const time = text.match(/(\d+)\s*(?:min(?:ute)?s?\b|मिनट)/i);
-  const money =
-    explicit && !/^\s*(min|मिनट)/i.test(text.slice(explicit.index! + explicit[0].length))
-      ? Number(explicit[1]!.replaceAll(',', '')) * 100
-      : undefined;
+  const money = amounts.length
+    ? Math.min(...amounts.map((m) => Math.round(Number(m[1]!.replaceAll(',', '')) * 100)))
+    : undefined;
   const avoid = Array.from(
     new Set([
       ...(previous.avoid ?? []),
       ...(fields.avoid ?? []).map((a) => a.toLowerCase().replace(/ /g, '_')),
     ]),
   );
-  for (const a of ['peanut', 'egg', 'gluten', 'dairy', 'soy', 'shellfish', 'tree_nut']) {
+  for (const a of [
+    'peanut',
+    'groundnut',
+    'nut',
+    'milk',
+    'egg',
+    'gluten',
+    'dairy',
+    'soy',
+    'soya',
+    'shellfish',
+    'tree_nut',
+    'cashew',
+    'almond',
+    'fish',
+    'sesame',
+    'shrimp',
+    'prawn',
+  ]) {
     const token = a.replace('_', '[ _-]');
     if (
       new RegExp(
-        '(no|avoid|without|allergic to|exclude) +' + token + 's?\\b|' + token + 's?[- ](free|nahi|mat)',
+        '\\b(no|avoid|without|allergic to|exclude) +' +
+          token +
+          's?\\b|\\b' +
+          token +
+          's?[- ](free|nahi|mat)',
         'i',
       ).test(text)
     )
       avoid.push(a);
   }
   if (/मूंगफली|मूँगफली/.test(text) && /नहीं|बिना|एलर्जी/.test(text)) avoid.push('peanut');
+  if (/दूध/.test(text) && /नहीं|बिना|एलर्जी/.test(text)) avoid.push('dairy');
   if (avoid.some((a) => !isKnownAllergen(a))) throw new Fault('ALLERGEN_DATA_UNVERIFIED');
   return {
     diet: ranks[
@@ -72,6 +96,32 @@ export function constraints(previous: Limits, text: string, fields: Criteria): L
     maxSpice: fields.maxSpice ?? previous.maxSpice,
     avoid: [...new Set(avoid)],
   };
+}
+// Separate meal descriptors from the literal catalog substring. The diet and
+// allergen filters still travel with every search and every checkout check.
+export function foodQuery(query: string | undefined, request: string) {
+  const keywords = query
+    ?.replace(
+      /\b(?:light|healthy|lunch|dinner|breakfast|meal|meals|something|options|dishes|food|vegetarian|jain|eggetarian)\b/gi,
+      ' ',
+    )
+    .trim()
+    .replace(/\s+/g, ' ');
+  return (
+    keywords ||
+    (/\b(?:light|healthy)\b/i.test(request + ' ' + (query ?? '')) ? 'Healthy' : undefined)
+  );
+}
+export function lacksFoodDetail(text: string) {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  return (
+    words.length > 0 &&
+    words.every((w) =>
+      /^(?:a|an|me|i|want|please|suggest|recommend|get|bring|find|order|some|something|anything|food|meal|nice|good|delicious|yummy|tasty|great|to|eat|for|us|today|kuch|accha|achha|अच्छा|कुछ)$/.test(
+        w,
+      ),
+    )
+  );
 }
 export function matchLine(cart: Cart, target?: string, line?: number) {
   const matches = cart.items.filter(
@@ -99,7 +149,12 @@ export class Catalog {
     };
   }
   async menu(restaurantId: string, q?: string) {
-    const menu = await this.remote.call('get_menu', { ...this.criteria(), restaurantId, q, limit: 100 });
+    const menu = await this.remote.call('get_menu', {
+      ...this.criteria(),
+      restaurantId,
+      q,
+      limit: 100,
+    });
     if (!menu.restaurant?.isOpen) throw new Fault('RESTAURANT_CLOSED');
     return menu;
   }
@@ -112,12 +167,18 @@ export class Catalog {
       }).totalPaise <= this.limits.budget
     );
   }
-  async find(q?: string, restaurantId?: string) {
+  async find(q?: string, restaurantId?: string, merchant?: string) {
     const ids = restaurantId
       ? [restaurantId]
-      : (await this.remote.call('search_restaurants', { ...this.criteria(), q, limit: 3 })).items.map(
-          (r) => r.id,
-        );
+      : (
+          await this.remote.call('search_restaurants', {
+            ...this.criteria(),
+            q: merchant ?? q,
+            limit: merchant ? 100 : 3,
+          })
+        ).items
+          .filter((r) => !merchant || label(r.name).trim().toLowerCase() === merchant.toLowerCase())
+          .map((r) => r.id);
     const options: Pick[] = [];
     for (const id of ids) {
       const menu = await this.menu(id, q);
@@ -153,7 +214,8 @@ export class Catalog {
     const menu = await this.menu(restaurantId);
     const item = menu.items.find((i) => i.id === itemId);
     if (!item?.isOpen) throw new Fault('ITEM_UNAVAILABLE');
-    const subtotal = cart.quote.subtotalPaise - (old?.lineTotalPaise ?? 0) + item.pricePaise * quantity;
+    const subtotal =
+      cart.quote.subtotalPaise - (old?.lineTotalPaise ?? 0) + item.pricePaise * quantity;
     if (!this.within(menu, subtotal)) throw new Fault('BUDGET_EXCEEDED');
     return this.remote.call(
       'add_to_cart',
@@ -173,7 +235,10 @@ export class Catalog {
       (i) =>
         i.id !== old.menuItemId &&
         i.spice < original.spice &&
-        this.within(menu, cart.quote.subtotalPaise - old.lineTotalPaise + i.pricePaise * old.quantity),
+        this.within(
+          menu,
+          cart.quote.subtotalPaise - old.lineTotalPaise + i.pricePaise * old.quantity,
+        ),
     );
   }
 }

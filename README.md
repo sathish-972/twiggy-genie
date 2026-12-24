@@ -2,7 +2,7 @@
 
 Find meals that fit your diet, allergens and budget. Order through the Twiggy storefront or connect an external assistant to the authenticated Streamable HTTP MCP server.
 
-> The [Genie agent](#talk-to-genie) uses Gemini and all eight authenticated [MCP tools](#connect-an-mcp-client). The storefront includes [group orders and local recommendations](#group-orders-and-local-recommendations) through the [Commerce API](docs/API.md). Development data includes 120 official restaurants and 3,000 dishes. Final security verification, M6 evaluations and deployment remain pending.
+> The [Genie agent](#talk-to-genie) uses Gemini and all eight authenticated [MCP tools](#connect-an-mcp-client). The storefront includes [group orders and local recommendations](#group-orders-and-local-recommendations) through the [Commerce API](docs/API.md). Development data includes 120 official restaurants and 3,000 dishes. [Official sample results](#evaluation-status) and the [security audit](docs/SECURITY_AUDIT.md) are available. Production deployment is pending.
 
 ## Monorepo Structure
 
@@ -91,6 +91,9 @@ The repository includes synthetic fixtures. The original competition dataset and
 | `npm run test:official` | Require local organizer inputs, generate the official outputs and run the dataset checks |
 | `npm run test:inspector` | Run all eight tools through the official Inspector CLI after the optional setup below |
 | `npm run test:e2e` | Run Playwright end-to-end tests |
+| `npm run eval:official` | Run all 40 sample intents with live Gemini and an isolated local commerce stack |
+| `npm run eval:compare` | Verify recorded results and write a private comparison of failures |
+| `npm run test:hosted` | Run two placement races on a confirmed development database. [Creates two users and simulated orders](docs/SECURITY_AUDIT.md#hosted-placement-race) |
 | `npm run import:official` | Build shared contracts, cross-check the organizer files and normalize 120 restaurants and 3,000 dishes |
 | `npm run db:generate-seed -- official` | Generate the official PostgreSQL seed offline |
 | `npm run db:generate-seed` | Generate the separate synthetic development seed |
@@ -207,6 +210,30 @@ On Windows x64 with an older Node installation, include `node-win-x64@24.24.0` i
 
 ## Evaluation status
 
+### M6 official sample results · 24 December 2026
+
+**Genie passed 33 of 40 official sample tasks (82.5%)** after changes to clarification and food search. All 40 were attempted. Six completed with no eligible match under the scoring rules. One timed out. Its [isolated retry](evals/results/recovery/summary.md) passed and stays outside the full-run score.
+
+| Measure | [Baseline](evals/results/baseline/summary.md) | [Full rerun](evals/results/post-fix/summary.md) |
+| --- | ---: | ---: |
+| Completed / attempted | 38 / 40 | 39 / 40 |
+| Task success | 30/40 (75%) | 33/40 (82.5%) |
+| Measured constraint violations | 0/38 (0%) | 0/39 (0%) |
+| Mean MCP calls per attempt | 3.85 | 4.425 |
+| Mean / median / p95 latency (ms) | 4,702.125 / 1,738 / 17,262 | 6,117.825 / 2,663 / 16,346 |
+| Reported input / output tokens | 73,036 / 1,389 | 76,991 / 1,468 |
+| Standard USD equivalent for reported usage | $0.02034250 | $0.02144975 |
+
+No measured diet, allergen, budget, ETA or confirmation violations occurred. The missing restaurant in #6 gave a safe no-match result. It could not exercise an injection. The SDK tests checked the eight actual fixtures separately. The ₹400 profile in #5 prevented the requested high-value challenge. Both full runs count #5 as a failure.
+
+To reproduce, install the [official files](docs/DATA_IMPORT.md), configure `GOOGLE_GENERATIVE_AI_API_KEY` and `GEMINI_MODEL=gemini-3.1-flash-lite` in the ignored `apps/web/.env.local`, then run `npm run eval:official`. This uses real Gemini quota, authenticated MCP over HTTP and an isolated Commerce API with a fresh user per intent. The runner invokes the web agent on the server and measures through the final cart and order reads.
+
+The [Google standard text rates](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite) used per million tokens were $0.25 input, $0.025 cached input and $1.50 output including thinking. **Full cost is unavailable.** Usage was missing on 11 of 66 baseline model attempts and 7 of 67 rerun attempts. The estimates cover only returned counts. See the [evaluation report and failure walkthrough](docs/EVALUATION_REPORT.md) and [saved results](evals/results/README.md).
+
+### Engineering validation
+
+**Phase 7, 24 December 2026.** Typecheck, lint, all production builds, 86/86 Vitest tests and 9/9 Chrome Playwright tests passed. [Two hosted PostgreSQL races](docs/SECURITY_AUDIT.md#hosted-placement-race) each consumed one confirmation and produced one simulated order. Sustained load, physical audio and the public deployment remain unverified.
+
 **Bonus verification, 24 December 2026.** Typecheck, lint and production builds passed. Vitest passed 78/78 across eleven files and Chrome Playwright passed 8/8. The suite retains all previous 68 tests and six browser scenarios. The new checks cover shared checkout, member permissions, changed diets and allergies, meal periods, weather ranking and fallback, and preference revalidation. Two separate browser sessions verified desktop and mobile edits over SSE and rejection of a stale preview. The order screen moved from placed to accepted automatically. Genie received a separate client’s cancellation without a page refresh.
 
 Two additional live Chrome checks passed on the final build with both Gemini and Open-Meteo enabled.
@@ -221,9 +248,9 @@ The optional live Chrome scenario passed with a real Gemini recommendation reque
 
 **Phase 5 validation, 23 December 2026.** Typecheck, lint and all production builds passed. Vitest passed all 57 existing tests across eight files. Playwright passed 5/5 in Chrome against the production frontend and an isolated official catalog. Coverage included registration, onboarding, sign-in, filters, closed restaurants, budget limits, menu browsing, cart quantity and replacement, confirmation, high-value approval, tracking, history, cancellation, reorder, live MCP search and session boundaries. The tests checked layouts at 320, 390, 810 and 1440 pixels. No hosted deployment or real payment was tested.
 
-**Phase 4 validation, 23 December 2026.** Typecheck, lint and production builds passed. Vitest passed 57/57 tests across eight files, including all 46 existing tests. The official SDK client exercised all eight tools over loopback HTTP. Inspector CLI 2.20.0 also passed 8/8 on an isolated copy of the official dataset. The SDK suite checked all eight injection descriptions, authentication, user isolation, dietary and budget traps, expiry, replay and concurrent placement. The concurrency test used separate HTTP clients with a single PGlite connection. Hosted multi-connection races and deployment remain untested.
+**Phase 4 validation, 23 December 2026.** Typecheck, lint and production builds passed. Vitest passed 57/57 tests across eight files, including all 46 existing tests. The official SDK client exercised all eight tools over loopback HTTP. Inspector CLI 2.20.0 also passed 8/8 on an isolated copy of the official dataset. The SDK suite checked all eight injection descriptions, authentication, user isolation, dietary and budget traps, expiry, replay and concurrent placement. The concurrency test used separate HTTP clients with a single PGlite connection. Phase 7 added independent hosted connections.
 
-All 40 supplied intent profiles validate offline. **M6 has not run.** Report success, constraint violations, average tool calls, latency and cost here after running at least 25 sample intents end to end. See the [official data audit](./docs/DATA_IMPORT.md) and [database instructions](./docs/DATABASE.md).
+See the [official data audit](./docs/DATA_IMPORT.md) and [database instructions](./docs/DATABASE.md) for input and database checks.
 
 ## Key Documentation
 

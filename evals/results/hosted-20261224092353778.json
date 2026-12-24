@@ -1,0 +1,30 @@
+{
+  "started": "2026-12-24T09:23:53.778Z",
+  "finished": "2026-12-24T09:24:32.380Z",
+  "target": "Supabase development",
+  "isolatedUsers": 2,
+  "tests": [
+    {
+      "keys": "identical",
+      "backendProcesses": 2,
+      "statuses": [
+        200,
+        200
+      ],
+      "orders": 1,
+      "consumed": 1,
+      "cartUnits": 0
+    },
+    {
+      "keys": "distinct",
+      "backendProcesses": 2,
+      "statuses": [
+        200,
+        409
+      ],
+      "orders": 1,
+      "consumed": 1,
+      "cartUnits": 0
+    }
+  ]
+}

@@ -57,8 +57,31 @@ const KNOWN_ALLERGEN_SET = new Set<string>(COMMON_ALLERGENS);
 function allergenMatchKey(token: string): string {
   const normalized = token.trim().toLowerCase().replace(/[\s-]+/g, '_');
   switch (normalized) {
+    case 'groundnut':
+    case 'groundnuts':
+    case 'moongphali':
+    case 'मूंगफली':
+    case 'मूँगफली':
     case 'peanut': return 'peanuts';
+    case 'milk':
+    case 'milk_products':
+    case 'दूध': return 'dairy';
+    case 'soya':
+    case 'soybean':
+    case 'soybeans': return 'soy';
+    case 'almond':
+    case 'almonds':
+    case 'cashew':
+    case 'cashews':
+    case 'walnut':
+    case 'walnuts':
+    case 'pistachio':
+    case 'pistachios':
     case 'tree_nut': return 'tree_nuts';
+    case 'prawn':
+    case 'prawns':
+    case 'shrimp':
+    case 'crab': return 'shellfish';
     case 'egg': return 'eggs';
     case 'nut': return 'nuts';
     default: return normalized;
@@ -161,22 +184,11 @@ export function checkAllergenSafety(
     normalizedAvoid.add('peanuts');
     normalizedAvoid.add('tree_nuts');
   }
-  const unrecognized = dish.unrecognizedAllergens ?? [];
-
-  if (normalizedAvoid.size === 0) {
-    return dish.allergenStatus === 'unknown'
-      ? {
-          status: 'UNVERIFIED',
-          matchedAllergens: [],
-          unknownAllergens: unrecognized,
-          reason: 'Allergen metadata is missing/unverified for this item.',
-        }
-      : {
-          status: 'SAFE',
-          matchedAllergens: [],
-          unknownAllergens: unrecognized,
-        };
-  }
+  const unrecognized = [...new Set([
+    ...(dish.unrecognizedAllergens ?? []),
+    ...(dish.allergens ?? []).filter(a => !isKnownAllergen(a)),
+    ...allergiesToAvoid.filter(a => !isKnownAllergen(a)),
+  ])];
 
   if (dish.allergenStatus === 'unknown' || dish.allergens === null) {
     return {
@@ -206,7 +218,7 @@ export function checkAllergenSafety(
       status: 'UNVERIFIED',
       matchedAllergens: [],
       unknownAllergens: unrecognized,
-      reason: `Dish contains unrecognized allergen label(s): ${unrecognized.join(', ')}.`,
+      reason: 'Cannot verify all allergen labels and preferences.',
     };
   }
 
