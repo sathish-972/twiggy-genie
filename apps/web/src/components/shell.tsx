@@ -169,7 +169,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
     authChannel = new BroadcastChannel('twiggy-auth');
     authChannel.onmessage = () => window.location.reload();
     const generation = tick.current;
-    api<UserPublic>('auth/me')
+    api<UserPublic | { renew: true } | null>('auth/session')
+      .then((u) => (u && 'renew' in u ? api<UserPublic>('auth/refresh', 'POST') : u))
       .then((u) => {
         if (active && tick.current === generation) identify(u);
       })

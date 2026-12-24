@@ -57,8 +57,12 @@ async function readBody(req: NextRequest, max: number) {
 }
 
 async function handle(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
-  const path = (await params).path.join('/');
+  const requested = (await params).path.join('/');
   const method = req.method;
+  // Bootstrap is public only for detecting an absent session. Profile data
+  // always comes from the authenticated API and refresh stays a same-origin POST.
+  const bootstrap = method === 'GET' && requested === 'auth/session';
+  const path = bootstrap ? 'auth/me' : requested;
   if (!routes[method]?.test(path)) return error('NOT_FOUND', 404);
   const origin = req.headers.get('origin');
   const hosted = process.env.VERCEL === '1';
@@ -88,6 +92,7 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ path: st
   const token = req.cookies.get(access)?.value;
   const renewal = req.cookies.get(refresh)?.value;
   try {
+    if (bootstrap && !token) return json(renewal ? { renew: true } : null);
     if (!signin && !rotate && !logout && !token) return error('UNAUTHORIZED', 401);
     if ((logout || rotate) && !renewal)
       return logout ? revoke(json({ revoked: false })) : error('UNAUTHORIZED', 401);
@@ -131,6 +136,7 @@ async function handle(req: NextRequest, { params }: { params: Promise<{ path: st
         },
       });
     const data = await response.json();
+    if (bootstrap && response.status === 401) return json(renewal ? { renew: true } : null);
     if (logout) return revoke(json({ revoked: response.ok }));
     if (!response.ok) return error(data?.error?.code ?? 'INTERNAL_ERROR', response.status);
     if (tool) return chat(req, body, data, token!, host);

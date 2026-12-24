@@ -7,6 +7,15 @@ const link = (page: Page, name: string) => page.getByRole('link', { name, exact:
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, exact: true });
 const fits = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+test.beforeEach(async ({ page }) => {
+  if (!process.env.TWIGGY_PUBLIC_WEB) return;
+  page.on('pageerror', () => console.log('Uncaught browser exception'));
+  page.on('console', (message) => {
+    if (message.type() !== 'error') return;
+    // Do not log application text, customer identifiers or query strings.
+    console.log('Browser console error', message.text().match(/status of (\d{3})/)?.[1] ?? 'other');
+  });
+});
 async function shot(page: Page, name: string) {
   if (process.env.TWIGGY_SCREENSHOTS) await page.screenshot({ path: 'tmp/' + name + '.png' });
 }
@@ -26,6 +35,7 @@ async function account(page: Page) {
   const cookies = (await page.context().cookies()).filter((c) => c.name.startsWith('twiggy-'));
   expect(cookies.length).toBe(2);
   expect(cookies.every((c) => c.httpOnly && c.sameSite === 'Strict')).toBeTruthy();
+  if (process.env.TWIGGY_PUBLIC_WEB) expect(cookies.every((c) => c.secure)).toBeTruthy();
   await page.getByRole('combobox', { name: 'Diet' }).selectOption('veg');
   await page.getByRole('checkbox', { name: 'peanut', exact: true }).check();
   await button(page, 'Save and continue').click();
@@ -248,7 +258,7 @@ test('Genie restores private history and requires Send after a Hindi speech tran
   const orderPath = await live.getAttribute('href');
   expect(orderPath).toMatch(/^\/orders\/[a-f0-9-]+$/);
   const cancelled = await page.request.post('/api/shop' + orderPath + '/cancel', {
-    headers: { Origin: 'http://127.0.0.1:3210' },
+    headers: { Origin: new URL(page.url()).origin },
     data: {},
   });
   expect(cancelled.ok()).toBeTruthy();
@@ -257,7 +267,7 @@ test('Genie restores private history and requires Send after a Hindi speech tran
 test('Cookie refresh, cross-origin rejection and access boundaries', async ({ page, context }) => {
   await account(page);
   const refreshed = await page.request.post('/api/shop/auth/refresh', {
-    headers: { Origin: 'http://127.0.0.1:3210' },
+    headers: { Origin: new URL(page.url()).origin },
     data: {},
   });
   expect(refreshed.ok()).toBeTruthy();
@@ -275,6 +285,11 @@ test('Cookie refresh, cross-origin rejection and access boundaries', async ({ pa
   expect((await page.request.get('/api/shop/auth/me')).status()).toBe(200);
   expect((await page.request.get('/api/shop/eval/token')).status()).toBe(404);
   expect((await page.request.get('/api/shop/tools/place_order')).status()).toBe(404);
+  await context.clearCookies();
+  const guest = await page.request.get('/api/shop/auth/session');
+  expect(guest.status()).toBe(200);
+  expect(await guest.json()).toBeNull();
+  expect((await page.request.get('/api/shop/auth/me')).status()).toBe(401);
 });
 
 test('Local picks open a real menu, weather is optional and unsupported voice leaves text available', async ({
@@ -329,9 +344,9 @@ test('Group lunch syncs across two browsers, invalidates checkout and tracks the
   await button(page, 'Start group').first().click();
   await button(page, 'Create invite link').click();
   const invitation = await page.getByLabel('Invitation link').inputValue();
-  expect(invitation.startsWith('http://127.0.0.1:3210/group#join=')).toBe(true);
+  expect(invitation.startsWith(new URL(page.url()).origin + '/group#join=')).toBe(true);
   const second = await browser.newContext({
-    baseURL: 'http://127.0.0.1:3210',
+    baseURL: new URL(page.url()).origin,
     viewport: { width: 360, height: 800 },
   });
   try {
