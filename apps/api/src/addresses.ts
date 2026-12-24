@@ -2,15 +2,7 @@ import type { Express } from 'express';
 import { addressSchema, createAddressSchema, type CreateAddressInput } from '@twiggy-genie/shared';
 import { type Context, type Route, type Sql, requireThat, uuid, empty } from './server.js';
 
-// Used only for evaluation addresses and distance estimates without exact coordinates.
-const centers: Record<string, [string, string, number, number]> = {
-  Bengaluru: ['Karnataka', '560001', 12.9716, 77.5946],
-  Mumbai: ['Maharashtra', '400001', 18.9388, 72.8354],
-  Delhi: ['Delhi', '110001', 28.6315, 77.2167],
-  Hyderabad: ['Telangana', '500001', 17.385, 78.4867],
-  Pune: ['Maharashtra', '411001', 18.5204, 73.8567],
-  Chennai: ['Tamil Nadu', '600001', 13.0827, 80.2707],
-};
+import { cityCenters as centers } from '@twiggy-genie/shared';
 export function cityName(input: string) {
   const city = Object.keys(centers).find((s) => s.toLowerCase() === input.toLowerCase());
   if (/^bangalore$/i.test(input)) return 'Bengaluru';
@@ -90,7 +82,9 @@ export async function saveAddress(sql: Sql, userId: string, a: CreateAddressInpu
 }
 export async function destination({ sql, user }: Context, addressId?: string) {
   const list = await addresses(sql, user.id);
-  const a = list.find((v) => (addressId ? v.id === addressId : v.isDefault && v.city === user.city));
+  const a = list.find((v) =>
+    addressId ? v.id === addressId : v.isDefault && v.city === user.city,
+  );
   requireThat(a, 'NOT_FOUND', 404);
   requireThat(a.city === user.city, 'CONFLICT');
   return a;

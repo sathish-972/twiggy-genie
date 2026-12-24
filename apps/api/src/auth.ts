@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { Express, RequestHandler } from 'express';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
@@ -93,7 +94,11 @@ function accessToken(c: Config, user: UserPublic, sessionId: string) {
     jwtid: sessionId,
   });
 }
-const claims = tokenPayloadSchema.extend({ sub: uuid, jti: uuid, exp: z.number().int().positive() });
+const claims = tokenPayloadSchema.extend({
+  sub: uuid,
+  jti: uuid,
+  exp: z.number().int().positive(),
+});
 function authenticate(c: Config, header?: string) {
   const bearer = /^Bearer ([^\s]+)$/i.exec(header ?? '')?.[1];
   requireThat(bearer, 'UNAUTHORIZED', 401);
@@ -126,26 +131,48 @@ async function session(sql: Sql, c: Config, user: UserPublic) {
 
 // Hold the user's row lock until commit. This serializes competing requests across API instances.
 export function authenticated({ transaction, config }: Services): Route {
-  return (handler, status = 200, hasQuery = false) =>
+  return (handler, status = 200, hasQuery = false, stream = false) =>
     async (req, res) => {
-      const token = authenticate(config, req.headers.authorization);
       if (!hasQuery) empty.parse(req.query);
       if (req.method === 'GET') empty.parse(req.body ?? {});
-      const payload = await transaction(async (sql) => {
-        const user = await loadUser(sql, token.sub, true);
-        requireThat(token.role === user.role && token.email === user.email, 'UNAUTHORIZED', 401);
-        requireThat(user.role === 'customer', 'FORBIDDEN', 403);
-        if (!user.isEvalAccount) {
-          const active = await sql.query(
-            `SELECT 1 FROM refresh_tokens WHERE id=$1 AND user_id=$2
+      const read = () => {
+        const token = authenticate(config, req.headers.authorization);
+        return transaction(async (sql) => {
+          const user = await loadUser(sql, token.sub, !stream);
+          requireThat(token.role === user.role && token.email === user.email, 'UNAUTHORIZED', 401);
+          requireThat(user.role === 'customer', 'FORBIDDEN', 403);
+          if (!user.isEvalAccount) {
+            const active = await sql.query(
+              `SELECT 1 FROM refresh_tokens WHERE id=$1 AND user_id=$2
           AND revoked_at IS NULL AND expires_at>clock_timestamp()`,
-            [token.jti, user.id],
-          );
-          requireThat(active.rows.length, 'UNAUTHORIZED', 401);
+              [token.jti, user.id],
+            );
+            requireThat(active.rows.length, 'UNAUTHORIZED', 401);
+          }
+          return handler({ sql, user, requestId: res.locals.requestId }, req);
+        });
+      };
+      const payload = await read();
+      if (!stream) {
+        res.status(status).json(payload);
+        return;
+      }
+      // Never hold a transaction or an account lock open between events. Re-check
+      // the session and group membership before each snapshot across API replicas.
+      const abort = new AbortController();
+      res.once('close', () => abort.abort());
+      res.set({ 'Content-Type': 'text/event-stream', 'X-Accel-Buffering': 'no' });
+      res.write('data: ' + JSON.stringify(payload) + '\n\n');
+      try {
+        for (let i = 0; i < 9 && !res.destroyed; i++) {
+          await delay(2500, undefined, { signal: abort.signal });
+          const current = await read();
+          if (res.destroyed || !res.write('data: ' + JSON.stringify(current) + '\n\n')) break;
         }
-        return handler({ sql, user, requestId: res.locals.requestId }, req);
-      });
-      res.status(status).json(payload);
+      } catch {
+        /* Reconnect through ordinary authenticated HTTP on expiry or disconnect. */
+      }
+      res.end();
     };
 }
 
@@ -229,7 +256,9 @@ export function mountAuth(app: Express, services: Services, route: Route, limit:
           input.dietProfile ?? prefs.dietProfile,
           input.maxSpiceLevel === undefined ? prefs.maxSpiceLevel : input.maxSpiceLevel,
           input.allergiesToAvoid ?? prefs.allergiesToAvoid,
-          input.defaultBudgetPaise === undefined ? prefs.defaultBudgetPaise : input.defaultBudgetPaise,
+          input.defaultBudgetPaise === undefined
+            ? prefs.defaultBudgetPaise
+            : input.defaultBudgetPaise,
         ],
       );
       return loadUser(sql, user.id);

@@ -43,4 +43,22 @@ Use limit (1–100), offset and sortBy (relevance, rating_desc, price_asc, price
 
 As an alternative to the dedicated high-value confirmation route, clients can submit `highValueChallengeCode` with `POST /orders` after separate approval. The API verifies the proof in the placement transaction. MCP uses this path. The API checks an existing idempotency key first so the same request can safely recover an order after a lost response.
 
-Every protected transaction locks the customer row first. This serializes competing writes across API instances. Checkout rechecks locked catalog rows, the full quote, line snapshots, eligibility and version bindings before conditional consumption. Database uniqueness also enforces single use and per-customer idempotency. The transaction rolls back on failure. Rate limits currently use process memory. Multi-instance deployment would require a shared limiter and trusted proxy configuration.
+Protected writes lock the customer row first. This serializes competing writes across API instances. Checkout rechecks locked catalog rows, the full quote, line snapshots, eligibility and version bindings before conditional consumption. Database uniqueness also enforces single use and per-customer idempotency. The transaction rolls back on failure. Rate limits currently use process memory. Multi-instance deployment would require a shared limiter and trusted proxy configuration.
+
+## Authenticated group and recommendation routes
+
+Use the same bearer under `/api/v1` or the same-origin session under `/api/shop`. Do not put the invite token in a request URL. Members see display names and contributions. Only the owner receives the delivery address during preview.
+
+| Method and path | Purpose |
+| --- | --- |
+| GET or POST `/groups` | List the caller’s active groups or create one with `restaurantId`. |
+| POST or DELETE `/groups/:id/invite` | Host creates or rotates a link, or revokes it. POST returns the token once and its expiry. |
+| POST `/groups/join` | Redeem `token` in JSON using a signed-in account in the same city. |
+| GET `/groups/:id` or `/groups/:id/events` | Member snapshot or a bounded SSE stream. Reconnect after it ends. |
+| POST `/groups/:id/items` | Add `menuItemId` and optional `quantity` to the caller’s contribution. |
+| PATCH or DELETE `/groups/:id/items/:line` | Set quantity from 1 to 20 or remove the caller’s own line. |
+| DELETE `/groups/:id` | Members leave with their items. The host closes the group. |
+| POST `/groups/:id/preview` | Host receives a five-minute quote, member breakdown, default address and confirmation ID. |
+| POST `/groups/:id/approve` | Above ₹2,000 the host submits `confirmationId` and `highValueChallengeCode` after reviewing the total. Ask again before placement. |
+| POST `/groups/:id/place` | Host sends `confirmationId` and `idempotencyKey`. Inline high-value proof is rejected. Reuse the same key for an identical retry. |
+| GET `/picks` | Profile-filtered meal and weather categories. The web proxy selects the live weather category and returns a nullable weather reading. |

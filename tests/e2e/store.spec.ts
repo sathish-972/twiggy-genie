@@ -32,7 +32,9 @@ async function account(page: Page) {
   await expect(heading(page, 'Top picks in Bengaluru')).toBeVisible();
   return { email, password };
 }
-test('Registration, login, discovery, cart edits, checkout, tracking and history', async ({ page }) => {
+test('Registration, login, discovery, cart edits, checkout, tracking and history', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1440, height: 960 });
   await page.goto('/');
   await expect(heading(page, 'What are you craving?')).toBeVisible();
@@ -155,7 +157,9 @@ test('Mobile and tablet layouts, live MCP trace, mobile cart and high-value appr
   expect(placements).toBe(1);
 });
 
-test('Closed restaurant, saved budget, no results and narrow-screen navigation', async ({ page }) => {
+test('Closed restaurant, saved budget, no results and narrow-screen navigation', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 320, height: 720 });
   await account(page);
   await fits(page);
@@ -237,6 +241,18 @@ test('Genie restores private history and requires Send after a Hindi speech tran
   await page.reload();
   await expect(page.getByText(/Order placed\. Payment/)).toBeVisible();
   await expect(button(page, 'Yes, place order')).toHaveCount(0);
+  // A separate authenticated client changes the order. The chat must receive
+  // the terminal status from the next SSE frame without a refresh or a prompt.
+  const live = page.getByRole('status').filter({ hasText: /Live · #/ });
+  await expect(live).toBeVisible();
+  const orderPath = await live.getAttribute('href');
+  expect(orderPath).toMatch(/^\/orders\/[a-f0-9-]+$/);
+  const cancelled = await page.request.post('/api/shop' + orderPath + '/cancel', {
+    headers: { Origin: 'http://127.0.0.1:3210' },
+    data: {},
+  });
+  expect(cancelled.ok()).toBeTruthy();
+  await expect(live).toContainText(/cancelled/i, { timeout: 40000 });
 });
 test('Cookie refresh, cross-origin rejection and access boundaries', async ({ page, context }) => {
   await account(page);
@@ -259,4 +275,106 @@ test('Cookie refresh, cross-origin rejection and access boundaries', async ({ pa
   expect((await page.request.get('/api/shop/auth/me')).status()).toBe(200);
   expect((await page.request.get('/api/shop/eval/token')).status()).toBe(404);
   expect((await page.request.get('/api/shop/tools/place_order')).status()).toBe(404);
+});
+
+test('Local picks open a real menu, weather is optional and unsupported voice leaves text available', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 820 });
+  await page.addInitScript(() => {
+    for (const key of [
+      'SpeechRecognition',
+      'webkitSpeechRecognition',
+      'speechSynthesis',
+      'SpeechSynthesisUtterance',
+    ]) {
+      Object.defineProperty(window, key, { value: undefined });
+    }
+  });
+  await account(page);
+  const region = page.getByRole('region', { name: 'Local picks' });
+  if (process.env.TWIGGY_TEST_WEATHER === '1') {
+    await expect(region.getByText(/°C/)).toBeVisible();
+    await expect(region.getByRole('link', { name: 'Weather data by Open-Meteo' })).toBeVisible();
+  } else await expect(region.getByText('Weather unavailable')).toBeVisible();
+  await fits(page);
+  const dish = region.locator('a[href^="/restaurants/"]').first();
+  const target = await dish.getAttribute('href');
+  expect(target).toContain('#dish-');
+  await dish.click();
+  await expect(page.locator('article' + target!.slice(target!.indexOf('#')))).toBeInViewport();
+  await page.goto('/genie');
+  await expect(button(page, 'Voice input')).toBeDisabled();
+  await expect(button(page, 'Voice output')).toBeDisabled();
+  await expect(page.getByText(/Voice output unavailable/)).toBeVisible();
+  await page.getByLabel('Message Genie').fill('मुझे डोसा चाहिए');
+  await expect(button(page, 'Send message')).toBeEnabled();
+  await fits(page);
+});
+
+test('Group lunch syncs across two browsers, invalidates checkout and tracks the order automatically', async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(180000);
+  await page.setViewportSize({ width: 1440, height: 940 });
+  await account(page);
+  await link(page, 'My profile').click();
+  await button(page, 'Add address').click();
+  await page.getByLabel('Street address').fill('1 Test Street');
+  await page.getByLabel('PIN code').fill('560001');
+  await button(page, 'Save address').click();
+  await expect(page.getByText(/1 Test Street/)).toBeVisible();
+  await page.goto('/group');
+  await button(page, 'Start group').first().click();
+  await button(page, 'Create invite link').click();
+  const invitation = await page.getByLabel('Invitation link').inputValue();
+  expect(invitation.startsWith('http://127.0.0.1:3210/group#join=')).toBe(true);
+  const second = await browser.newContext({
+    baseURL: 'http://127.0.0.1:3210',
+    viewport: { width: 360, height: 800 },
+  });
+  try {
+    const peer = await second.newPage();
+    const user = await account(peer);
+    await second.clearCookies();
+    await peer.goto(invitation);
+    await expect(peer.getByLabel('Email')).toBeVisible();
+    expect(new URL(peer.url()).hash).toBe('');
+    await peer.getByLabel('Email').fill(user.email);
+    await peer.getByLabel('Password').fill(user.password);
+    await button(peer, 'Log in').click();
+    await button(peer, 'Join group').click();
+    await expect(heading(peer, 'Shared cart')).toBeVisible();
+    await expect(button(peer, 'Review group order')).toHaveCount(0);
+    await expect(page.getByText('2 · Live')).toBeVisible();
+    const add = (p: Page) => p.getByRole('button', { name: /^Add .+ to group$/ }).first();
+    await add(peer).click();
+    await expect(page.getByText(/^1 × /)).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^Remove / })).toHaveCount(0);
+    await add(page).click();
+    await expect(peer.getByText(/^1 × /)).toHaveCount(2);
+    await fits(page);
+    await fits(peer);
+    await button(page, 'Revoke link').click();
+    await expect(page.getByLabel('Invitation link')).toHaveCount(0);
+    await button(page, 'Review group order').click();
+    await expect(heading(page, 'Review group order')).toBeVisible();
+    await peer.getByRole('button', { name: /^Increase / }).click();
+    await expect(page.getByText(/preview changed or expired/)).toBeVisible();
+    await peer.getByRole('button', { name: /^Remove / }).click();
+    await expect(page.getByText(/^2 × /)).toHaveCount(0);
+    await add(peer).click();
+    await expect(page.getByText(/^1 × /)).toHaveCount(2);
+    await button(page, 'Review group order').click();
+    await button(page, 'Place group order').click();
+    await expect(heading(peer, 'Group closed')).toBeVisible();
+    await link(page, 'Track group order').click();
+    await expect(page.getByRole('heading', { name: /^placed$/i })).toBeVisible();
+    await expect(page.getByRole('heading', { name: /^accepted$/i })).toBeVisible({
+      timeout: 90000,
+    });
+  } finally {
+    await second.close();
+  }
 });

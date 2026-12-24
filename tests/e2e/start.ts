@@ -29,6 +29,7 @@ const server = spawn(
       API_BASE_URL: fixture.apiOrigin,
       MCP_BASE_URL: fixture.origin,
       NEXT_TELEMETRY_DISABLED: '1',
+      TWIGGY_DISABLE_WEATHER: process.env.TWIGGY_TEST_WEATHER === '1' ? '0' : '1',
     },
   },
 );

@@ -68,7 +68,7 @@ async function verify() {
     const cons = await rows(`SELECT conname, contype, convalidated FROM pg_constraint
       WHERE connamespace='public'::regnamespace AND conrelid<>0`);
     check(cons.every((c) => c.convalidated));
-    for (const [type, expected] of Object.entries({ c: 80, f: 20, p: 14, u: 7 })) {
+    for (const [type, expected] of Object.entries({ c: 85, f: 28, p: 17, u: 10 })) {
       check(cons.filter((c) => c.contype === type).length === expected);
     }
     check(names(/CONSTRAINT (chk_\w+)/g).every((n) => cons.some((c) => c.conname === n)));

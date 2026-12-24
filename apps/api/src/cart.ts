@@ -41,7 +41,11 @@ function selectionKey(list: SelectedCustomization[]) {
 }
 
 // Selection IDs have no pricing authority. Re-resolve every option on each quote.
-function priceSelection(food: MenuItem, list: SelectedCustomization[], prefs: DietaryPreferences) {
+export function priceSelection(
+  food: MenuItem,
+  list: SelectedCustomization[],
+  prefs: DietaryPreferences,
+) {
   enforceFood(food, prefs);
   requireThat(
     !prefs.maxSpiceLevel || SPICE_RANK[food.spiceLevel] <= SPICE_RANK[prefs.maxSpiceLevel],
@@ -69,7 +73,11 @@ function priceSelection(food: MenuItem, list: SelectedCustomization[], prefs: Di
       requireThat(opt, 'ITEM_UNAVAILABLE');
       requireThat(opt.dietType || prefs.dietProfile === 'nonveg', 'DIETARY_CONFLICT');
       enforceFood(
-        { ...opt, dietType: opt.dietType ?? 'non_veg', isJainCompatible: opt.isJainCompatible ?? false },
+        {
+          ...opt,
+          dietType: opt.dietType ?? 'non_veg',
+          isJainCompatible: opt.isJainCompatible ?? false,
+        },
         prefs,
       );
       const type = opt.dietType ?? 'non_veg';
@@ -166,9 +174,10 @@ export async function priceCart(ctx: Context, checkout = false) {
   });
 }
 export async function clearCart({ sql, user }: Context) {
-  await sql.query('DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE user_id=$1)', [
-    user.id,
-  ]);
+  await sql.query(
+    'DELETE FROM cart_items WHERE cart_id IN (SELECT id FROM carts WHERE user_id=$1)',
+    [user.id],
+  );
   await sql.query(
     `UPDATE carts SET restaurant_id=NULL,applied_coupon_code=NULL,cart_version=cart_version+1
     WHERE user_id=$1`,
@@ -187,7 +196,10 @@ export async function appendItem(ctx: Context, input: AddCartItemInput) {
     requireThat(input.replaceCartIfDifferentRestaurant, 'CART_RESTAURANT_CONFLICT');
     await clearCart(ctx);
   }
-  await sql.query('UPDATE carts SET restaurant_id=$2 WHERE user_id=$1', [user.id, item.restaurantId]);
+  await sql.query('UPDATE carts SET restaurant_id=$2 WHERE user_id=$1', [
+    user.id,
+    item.restaurantId,
+  ]);
   const result = await sql.query(
     `INSERT INTO cart_items(cart_id,menu_item_id,quantity,selected_customizations,customizations_hash,notes)
     SELECT id,$2,$3,$4::jsonb,$5,$6 FROM carts WHERE user_id=$1
@@ -295,7 +307,9 @@ export function mountCart(app: Express, route: Route) {
         const code = method === 'post' ? applyCouponSchema.strict().parse(req.body).code : null;
         if (!code) empty.parse(req.body ?? {});
         if (code) {
-          const valid = await ctx.sql.query('SELECT 1 FROM coupons WHERE code=$1 FOR SHARE', [code]);
+          const valid = await ctx.sql.query('SELECT 1 FROM coupons WHERE code=$1 FOR SHARE', [
+            code,
+          ]);
           requireThat(valid.rows.length, 'COUPON_INVALID');
         }
         await ctx.sql.query(

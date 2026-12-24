@@ -2,7 +2,7 @@
 
 Find meals that fit your diet, allergens and budget. Order through the Twiggy storefront or connect an external assistant to the authenticated Streamable HTTP MCP server.
 
-> **Phase 6** — The [Genie agent](#talk-to-genie) uses Gemini and all eight authenticated [MCP tools](#connect-an-mcp-client). The storefront uses the [Commerce API](docs/API.md). Development data includes 120 official restaurants and 3,000 dishes. Hosting, shared carts, weather and time suggestions, and M6 evaluations are pending.
+> The [Genie agent](#talk-to-genie) uses Gemini and all eight authenticated [MCP tools](#connect-an-mcp-client). The storefront includes [group orders and local recommendations](#group-orders-and-local-recommendations) through the [Commerce API](docs/API.md). Development data includes 120 official restaurants and 3,000 dishes. Final security verification, M6 evaluations and deployment remain pending.
 
 ## Monorepo Structure
 
@@ -55,7 +55,7 @@ twiggy-genie/
 
 ## Getting Started
 
-The repository includes synthetic fixtures. The original competition dataset and generated outputs stay local. Without those inputs, `npm test` skips seven dataset checks, one official checkout and one official MCP injection test. Authorized participants can follow the [dataset setup](docs/DATA_IMPORT.md) and run `npm run test:official` to rebuild the catalog and seed and check the files.
+The repository includes synthetic fixtures. The original competition dataset and generated outputs stay local. Without those inputs, `npm test` skips the official dataset, checkout, recommendation and MCP injection cases. Authorized participants can follow the [dataset setup](docs/DATA_IMPORT.md) and run `npm run test:official` to rebuild the catalog and seed and check the files.
 
 1. **Prerequisites:** Node.js `>=22` (verified with `v24.11.0`), npm `>=10`.
 2. **Copy env template:**
@@ -106,7 +106,21 @@ After database setup, run `npm run dev` from the root. Open [Twiggy Genie](http:
 2. Explore restaurants by dish, cuisine, diet, rating, price or ETA. Results respect your profile. Dish prices exclude fees. The server checks the full total against your budget. ETAs fall back to the city centre without address coordinates. Food images are original generated illustrations of cuisines. All ratings, menu items, hours and availability come from the catalog.
 3. Add dishes from one restaurant. Change quantities, remove a line or choose **Swap** to replace it atomically. Changing restaurants requires explicit approval. The coupon form validates codes through the API. The official dataset supplies no coupons.
 4. Add a matching address and review the itemized server quote. Say yes using the confirmation button. Orders above ₹2,000 require a second approval. Previews expire in five minutes. Payments and delivery are simulated. Track, cancel eligible orders or reorder from history.
-5. Open [Genie](http://localhost:3000/genie) to order conversationally. [Group order](http://localhost:3000/group) estimates a split of your personal cart. Sharing and inviting other users remain planned.
+5. Open [Genie](http://localhost:3000/genie) to order conversationally or [start a group](http://localhost:3000/group) to order with friends.
+
+## Group orders and local recommendations
+
+Run `npm run db:migrate` on an existing development database before starting the updated services. Migration 0005 keeps personal carts and their contents intact. No reseed is needed.
+
+1. The host saves a default address and picks an open restaurant on **Group order**. Choose **Create invite link** and share the link privately. Each link lasts 30 minutes and admits up to 12 diners including the host. Replacing or revoking a link stops future joins. The host can close a group to stop all edits.
+2. Open the invitation in a separate browser session. Sign in or register in the same city, then choose **Join group**. Each diner sees a menu filtered for their profile. The group can see display names, contributions, food subtotals and the full quote. Only the contributor can edit or remove their lines. Leaving removes those lines. Reopen active groups from the group page.
+3. The host selects **Review group order** and checks the delivery address, contributions, tax and delivery. Each diner’s food must fit their own diet, allergens and budget. The host’s budget also caps the total. Above ₹2,000 the host approves twice. Changes require a fresh preview. Payment is simulated as one host payment. The group uses standard dishes from one restaurant and leaves personal carts separate.
+
+The signed-in home page shows breakfast from 05:00, lunch from 11:00, evening snacks from 16:00, dinner from 19:00 and late-night options from 23:00, all in Asia/Kolkata. It ranks matching official menu items by meal and rating. Open a suggestion to jump to the dish. Empty results keep the original constraints.
+
+The web server requests [current conditions from Open-Meteo](https://open-meteo.com/en/docs) using only the city centre. The UI shows the observation time in IST and a separate selection when dishes match rain, heat (≥30°C) or cold (≤18°C). Conditions are model-based city estimates. A timeout, stale reading or missing weather service leaves normal ordering and time-based suggestions available. Set `TWIGGY_DISABLE_WEATHER=1` to disable requests. Review [Open-Meteo usage terms](https://open-meteo.com/en/terms) for your deployment.
+
+The default Playwright run uses the weather-off path. To check the live provider, set `TWIGGY_TEST_WEATHER=1` before running `npm run test:e2e -- --grep "Local picks"` against a production build. Unset the flag afterwards.
 
 ## Talk to Genie
 
@@ -192,6 +206,12 @@ npm run test:inspector
 On Windows x64 with an older Node installation, include `node-win-x64@24.24.0` in the same install command. The script automatically selects that local runtime. The [Inspector CLI](https://github.com/modelcontextprotocol/inspector/blob/main/docs/cli-smoke-testing.md) performs discovery and calls every tool. The script checks the returned schemas, totals, order state and refund.
 
 ## Evaluation status
+
+**Bonus verification, 24 December 2026.** Typecheck, lint and production builds passed. Vitest passed 78/78 across eleven files and Chrome Playwright passed 8/8. The suite retains all previous 68 tests and six browser scenarios. The new checks cover shared checkout, member permissions, changed diets and allergies, meal periods, weather ranking and fallback, and preference revalidation. Two separate browser sessions verified desktop and mobile edits over SSE and rejection of a stale preview. The order screen moved from placed to accepted automatically. Genie received a separate client’s cancellation without a page refresh.
+
+Two additional live Chrome checks passed on the final build with both Gemini and Open-Meteo enabled.
+
+The [development database verification](docs/DATABASE.md) passed after migration 0005. Integration writes and concurrent HTTP tests used disposable PGlite databases with a single connection. Multi-connection load testing remains open. Live city-centre requests returned fresh conditions for all six cities. The first live mobile weather check displayed the unavailable state. A retry showed the current temperature and attribution. Simulated speech events checked input review, output controls and the unsupported-browser fallback. Physical audio hardware remains untested. These checks do not provide M6 metrics.
 
 **Phase 6 validation, 23 December 2026.** Typecheck, lint and production builds passed. Vitest passed 68/68 in nine files, including the existing 57. Playwright passed 6/6 in Chrome, including the five storefront scenarios. The eleven new Vitest tests use explicit plans with a real gateway and isolated API to check consent, tampering, user isolation, catalog injection, Jain and allergen rules, budget, timing, atomic edits, delivered-order preferences, timeouts and call limits.
 

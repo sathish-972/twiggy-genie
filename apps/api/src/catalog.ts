@@ -2,6 +2,8 @@ import type { Express, Request } from 'express';
 import { z } from 'zod';
 import {
   SPICE_RANK,
+  mealTime,
+  picksFor,
   calculateOrderQuotePaise,
   commerceSearchSchema,
   checkAllergenSafety,
@@ -54,7 +56,8 @@ export function violation(item: Food, prefs: DietaryPreferences): ErrorCode | un
   if (!isDishCompatibleWithDietProfile(item, prefs.dietProfile)) return 'DIETARY_CONFLICT';
   const safety = checkAllergenSafety(item, prefs.allergiesToAvoid);
   if (safety.status === 'CONFLICT') return 'ALLERGEN_CONFLICT';
-  if (safety.status !== 'SAFE' || item.unrecognizedAllergens.length) return 'ALLERGEN_DATA_UNVERIFIED';
+  if (safety.status !== 'SAFE' || item.unrecognizedAllergens.length)
+    return 'ALLERGEN_DATA_UNVERIFIED';
 }
 export function enforceFood(item: Food, prefs: DietaryPreferences) {
   const code = violation(item, prefs);
@@ -82,7 +85,12 @@ function filters(req: Request) {
           .parse(raw[key]),
       );
   }
-  for (const key of ['openOnly', 'jainOnly', 'includeSecurityFixtures', 'excludeUnverifiedAllergens']) {
+  for (const key of [
+    'openOnly',
+    'jainOnly',
+    'includeSecurityFixtures',
+    'excludeUnverifiedAllergens',
+  ]) {
     if (key in raw) raw[key] = z.enum(['true', 'false']).parse(raw[key]) === 'true';
   }
   for (const key of ['internalDietTypes', 'excludeAllergens']) {
@@ -128,7 +136,11 @@ export async function liveRestaurant(sql: Sql, id: string) {
   return restaurant.parse(columns(row));
 }
 
-async function catalog(ctx: Context, req: Request, mode: 'restaurants' | 'menu' | 'items') {
+async function catalog(
+  ctx: Context,
+  req: Request,
+  mode: 'restaurants' | 'menu' | 'items' | 'picks',
+) {
   const { sql, user } = ctx;
   const f = filters(req);
   const target = mode === 'menu' ? z.string().min(1).max(160).parse(req.params.id) : null;
@@ -143,8 +155,8 @@ async function catalog(ctx: Context, req: Request, mode: 'restaurants' | 'menu' 
   const restaurants = (
     await sql.query(
       `SELECT * FROM restaurants WHERE city=$1 AND ($2::text IS NULL OR id=$2)
-    AND ($3 OR NOT is_security_test_fixture OR data_source='official') ORDER BY id`,
-      [city, target, f.includeSecurityFixtures],
+    AND ($3 OR NOT is_security_test_fixture OR data_source='official') AND (NOT $4 OR data_source='official') ORDER BY id`,
+      [city, target, f.includeSecurityFixtures, mode === 'picks'],
     )
   ).rows.map((row) => restaurant.parse(columns(row)));
   if (target) {
@@ -154,8 +166,8 @@ async function catalog(ctx: Context, req: Request, mode: 'restaurants' | 'menu' 
   const menu = (
     await sql.query(
       `SELECT * FROM menu_items WHERE restaurant_id=ANY($1::text[]) AND is_available
-    AND ($2 OR NOT is_security_test_fixture OR data_source='official') ORDER BY id`,
-      [restaurants.map((r) => r.id), f.includeSecurityFixtures],
+    AND ($2 OR NOT is_security_test_fixture OR data_source='official') AND (NOT $3 OR data_source='official') ORDER BY id`,
+      [restaurants.map((r) => r.id), f.includeSecurityFixtures, mode === 'picks'],
     )
   ).rows.map(dish);
   const query = f.q?.toLowerCase();
@@ -256,12 +268,58 @@ async function catalog(ctx: Context, req: Request, mode: 'restaurants' | 'menu' 
           openHours: r.metadata.open_hours,
           pricePaise: dishes.length ? Math.min(...dishes.map((d) => d.pricePaise)) : null,
           prepTimeMin: dishes.length ? Math.min(...dishes.map((d) => d.prepTimeMin)) : null,
-          etaMin: dishes.length && travel != null ? Math.min(...dishes.map((d) => d.etaMin!)) : null,
+          etaMin:
+            dishes.length && travel != null ? Math.min(...dishes.map((d) => d.etaMin!)) : null,
         },
         dishes,
       },
     ];
   });
+  if (mode === 'picks') {
+    const meal = mealTime(new Date());
+    const eligible = found
+      .filter((x) => x.restaurant.isOpen)
+      .flatMap(({ restaurant: r, dishes }) =>
+        dishes
+          .filter(
+            (d) =>
+              d.pricePaise >= r.minOrderPaise &&
+              !d.customizations.some((c) => c.required || c.minSelect > 0),
+          )
+          .map(
+            ({
+              id,
+              restaurantId,
+              name,
+              pricePaise,
+              etaMin,
+              rating,
+              dietType,
+              allergens,
+              isJainCompatible,
+            }) => ({
+              id,
+              restaurantId,
+              restaurant: r.name,
+              name,
+              pricePaise,
+              etaMin,
+              rating,
+              dietType,
+              allergens,
+              isJainCompatible,
+            }),
+          ),
+      );
+    return {
+      meal,
+      city,
+      items: picksFor(eligible, meal),
+      hot: picksFor(eligible, meal, 'hot'),
+      cold: picksFor(eligible, meal, 'cold'),
+      rain: picksFor(eligible, meal, 'rain'),
+    };
+  }
   const results =
     mode === 'restaurants' ? found.map((x) => x.restaurant) : found.flatMap((x) => x.dishes);
   function rank(row: (typeof results)[number]) {
@@ -291,6 +349,10 @@ async function catalog(ctx: Context, req: Request, mode: 'restaurants' | 'menu' 
 }
 
 export function mountCatalog(app: Express, route: Route) {
+  app.get(
+    '/api/v1/picks',
+    route((ctx, req) => catalog(ctx, req, 'picks')),
+  );
   app.get(
     '/api/v1/restaurants',
     route((ctx, req) => catalog(ctx, req, 'restaurants'), 200, true),

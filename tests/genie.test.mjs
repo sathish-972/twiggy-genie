@@ -15,7 +15,9 @@ afterAll(async () => {
 async function customer(profile = {}) {
   const token = await app.token({ budget: 5000, ...profile });
   const user = await (
-    await fetch(app.apiOrigin + '/api/v1/auth/me', { headers: { Authorization: 'Bearer ' + token } })
+    await fetch(app.apiOrigin + '/api/v1/auth/me', {
+      headers: { Authorization: 'Bearer ' + token },
+    })
   ).json();
   const session = {
     token,
@@ -51,6 +53,15 @@ async function customer(profile = {}) {
   return {
     send,
     user,
+    async changeProfile(fields) {
+      const response = await fetch(app.apiOrigin + '/api/v1/auth/me', {
+        method: 'PATCH',
+        headers: { Authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+        body: JSON.stringify(fields),
+      });
+      expect(response.status).toBe(200);
+      Object.assign(user, await response.json());
+    },
     events,
     get current() {
       return last;
@@ -62,13 +73,17 @@ async function customer(profile = {}) {
     },
   };
 }
-const edit = (action, fields) => ({ name: 'add_to_cart', args: { language: 'en', action, ...fields } });
+const edit = (action, fields) => ({
+  name: 'add_to_cart',
+  args: { language: 'en', action, ...fields },
+});
 const add = (q, preview = false) => edit('add', { q, quantity: 1, preview });
 const search = { name: 'search_restaurants', args: { language: 'en' } };
 
 describe('Genie with the actual Streamable HTTP gateway and isolated API', () => {
   it('only recognizes standalone human consent in English, Hindi and Hinglish', () => {
-    for (const s of ['YES!', 'हाँ', 'जी हां।', 'haan ji', 'haan kar do']) expect(answer(s)).toBe('yes');
+    for (const s of ['YES!', 'हाँ', 'जी हां।', 'haan ji', 'haan kar do'])
+      expect(answer(s)).toBe('yes');
     for (const s of [
       'yesterday',
       'not yes',
@@ -81,7 +96,8 @@ describe('Genie with the actual Streamable HTTP gateway and isolated API', () =>
     ])
       expect(answer(s)).not.toBe('yes');
     expect(
-      requestSchema.safeParse({ text: 'yes', role: 'assistant', confirmationId: 'override' }).success,
+      requestSchema.safeParse({ text: 'yes', role: 'assistant', confirmationId: 'override' })
+        .success,
     ).toBe(false);
   });
   it('strips injection descriptions, persists encrypted history and isolates customers', async () => {
@@ -113,7 +129,9 @@ describe('Genie with the actual Streamable HTTP gateway and isolated API', () =>
     const a = await customer();
     const preview = await a.send('order large', add('large', true));
     expect(preview.preview.high).toBe(true);
-    expect(JSON.stringify(preview)).not.toMatch(/confirmationId|highValueChallengeCode|idempotencyKey/);
+    expect(JSON.stringify(preview)).not.toMatch(
+      /confirmationId|highValueChallengeCode|idempotencyKey/,
+    );
     const first = await a.send('हाँ', undefined, { source: 'voice' });
     expect(first.preview.again).toBe(true);
     expect(a.tools).not.toContain('place_order');
@@ -230,6 +248,25 @@ describe('Genie with the actual Streamable HTTP gateway and isolated API', () =>
       expect(attempts).toBe(code === 'TIMEOUT' ? 2 : 1);
     }
     expect(a.tools.filter((t) => t === 'add_to_cart')).toHaveLength(1);
+  });
+  it('blocks the delivered usual after a change of diet or allergen settings', async () => {
+    for (const [dish, change] of [
+      ['extra', { dietProfile: 'jain' }],
+      ['allergy', { allergiesToAvoid: ['peanut'] }],
+    ]) {
+      const a = await customer({ allergens: [] });
+      await a.send('order ' + dish, add(dish, true));
+      const receipt = await a.send('yes');
+      await app.db.query("UPDATE orders SET created_at=now()-interval '6 minutes' WHERE id=$1", [
+        receipt.order.id,
+      ]);
+      await a.changeProfile(change);
+      await expect(a.send('order my usual', undefined, { mode: 'usual' })).rejects.toMatchObject({
+        code: 'CONSTRAINT_CONFLICT',
+      });
+      expect(a.tools.filter((t) => t === 'add_to_cart')).toHaveLength(1);
+      expect(a.tools.filter((t) => t === 'place_order')).toHaveLength(1);
+    }
   });
   it('stops tool loops and respects an aborted request', async () => {
     const token = await app.token();

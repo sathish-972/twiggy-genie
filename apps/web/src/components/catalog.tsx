@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   ArrowLeft,
   ChevronRight,
@@ -55,7 +55,8 @@ export function Places({ query }: { query: string }) {
   if (!data.items.length)
     return (
       <Empty>
-        <h3>No restaurants match</h3>Try another cuisine, check your city or clear the search filters.
+        <h3>No restaurants match</h3>Try another cuisine, check your city or clear the search
+        filters.
         <Link className="action" href="/profile">
           Review preferences
         </Link>
@@ -73,7 +74,9 @@ export function Places({ query }: { query: string }) {
             <div className="relative flex max-h-52 items-center overflow-hidden bg-orange-50">
               <CuisinePhoto
                 place={r}
-                variant={data.items.slice(0, i).filter((p) => p.cuisines[0] === r.cuisines[0]).length}
+                variant={
+                  data.items.slice(0, i).filter((p) => p.cuisines[0] === r.cuisines[0]).length
+                }
               />
               {!r.isOpen && (
                 <span className="absolute left-3 top-3 rounded-full bg-ink px-3 py-1 text-xs font-bold text-white">
@@ -248,6 +251,11 @@ export function Restaurant() {
   const { data, error, reload } = useResource<Results<Dish>>(
     'restaurants/' + encodeURIComponent(id) + '/menu?limit=100&openOnly=false',
   );
+  useEffect(() => {
+    if (data && location.hash.startsWith('#dish-')) {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView({ block: 'center' });
+    }
+  }, [data]);
   const [term, search] = useState('');
   const [category, select] = useState('');
   const [modal, open] = useState<Dish>();
@@ -282,7 +290,8 @@ export function Restaurant() {
     );
   const visible = data.items.filter(
     (d) =>
-      (!category || d.category === category) && d.name.toLowerCase().includes(term.trim().toLowerCase()),
+      (!category || d.category === category) &&
+      d.name.toLowerCase().includes(term.trim().toLowerCase()),
   );
   const switching = !!cart?.restaurantId && cart.restaurantId !== id;
   async function add(d: Dish, form?: FormData) {
@@ -357,12 +366,17 @@ export function Restaurant() {
             />
           </div>
           <p className="muted">
-            Filtered for your preferences. Unavailable dishes and dishes with unverified allergens are
-            hidden.
+            Filtered for your preferences. Unavailable dishes and dishes with unverified allergens
+            are hidden.
           </p>
           <div className="flex flex-wrap gap-2">
             {['', ...new Set(data.items.map((d) => d.category))].map((c) => (
-              <button className="chip" key={c} aria-pressed={category === c} onClick={() => select(c)}>
+              <button
+                className="chip"
+                key={c}
+                aria-pressed={category === c}
+                onClick={() => select(c)}
+              >
                 {c || 'All dishes'}
               </button>
             ))}
@@ -395,12 +409,14 @@ export function Restaurant() {
             <Empty>No matching dishes. Try another search or check your profile.</Empty>
           )}
           {visible.map((d) => (
-            <article key={d.id} className="panel space-y-3">
+            <article key={d.id} id={'dish-' + d.id} className="panel space-y-3 target:border-brand">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
                 <span
                   className={
                     'rounded-lg px-2 py-1 capitalize ' +
-                    (d.dietType === 'non_veg' ? 'bg-red-50 text-red-800' : 'bg-green-50 text-green-900')
+                    (d.dietType === 'non_veg'
+                      ? 'bg-red-50 text-red-800'
+                      : 'bg-green-50 text-green-900')
                   }
                 >
                   {readable(d.dietType)}

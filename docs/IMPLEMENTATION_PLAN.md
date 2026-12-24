@@ -109,10 +109,12 @@ The [gateway and ordering workflow](../README.md#connect-an-mcp-client) are impl
 
 ## Bonus features and supporting work
 
-- Voice ordering with speech input and spoken replies.
-- Hinglish understanding and responses.
-- Group ordering through a shared invitation link with controlled cart access and owner-only checkout.
-- Time-of-day and weather-based recommendations that respect diet, allergies, budget and opening constraints.
+Verified on 24 December 2026. All 78 Vitest tests, eight Chrome scenarios, typecheck, lint and production builds passed. The five development migrations and official catalog passed read-only verification. Hardware voice quality, deployment, multi-connection load testing and the official M6 run remain unverified.
+
+- G1–G3 use streamed Gemini follow-ups and MCP traces, delivered personal order history and automatic tracking in chat.
+- English, Hindi and Hinglish are available. Speech input requires a reviewed transcript and explicit Send. Spoken output is opt-in. Device testing remains open.
+- Group ordering is available through expiring invitations with per-diner editing, SSE updates, server-side quote invalidation and host-only checkout.
+- Signed-in home recommendations use Asia/Kolkata meal periods and optional Open-Meteo conditions. Only eligible official dishes are considered.
 
 The storefront supports reorder and includes an MCP connection page. A budget combo helper, OpenAPI documentation and audit attribution remain planned. Price checks, dietary protection, simulated payment and the status simulator belong to the core backend.
 
@@ -120,4 +122,4 @@ The storefront supports reorder and includes an MCP connection page. A budget co
 
 The [official brief](../PROBLEM_STATEMENT.md) and [v1 files](DATA_IMPORT.md) are available. The development database was migrated and seeded with official data only. Preserve the original profile and restaurant data for intent #6 despite its missing restaurant name.
 
-Phase 6 and its validated GitHub publication were approved. See [Genie setup and live checks](../README.md#talk-to-genie). Voice, Hindi and Hinglish moved into Phase 6. Shared group carts and contextual recommendations remain pending. Obtain explicit approval before Phase 7, deployment or paid services.
+Phase 6 and the subsequent bonus work were approved. See [Genie setup](../README.md#talk-to-genie) and [group and recommendation checks](../README.md#evaluation-status). The development database has all five migrations. Obtain explicit approval before Phase 7, deployment or paid services.

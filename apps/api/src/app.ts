@@ -9,6 +9,7 @@ import { mountCatalog } from './catalog.js';
 import { mountCart } from './cart.js';
 import { mountCheckout } from './checkout.js';
 import { mountOrders } from './orders.js';
+import { mountGroups } from './groups.js';
 import helmet from 'helmet';
 import cors from 'cors';
 import { DEFAULT_PORTS, type HealthResponse } from '@twiggy-genie/shared';
@@ -80,26 +81,30 @@ export function createApp(services?: Services): Express {
     mountCart(app, route);
     mountCheckout(app, route);
     mountOrders(app, route);
+    mountGroups(app, route);
   }
   app.use((_req, _res, next) => next(new ApiError('NOT_FOUND', 404)));
   const errors: ErrorRequestHandler = (err, _req, res, _next) => {
     let failure = new ApiError('INTERNAL_ERROR', 500);
     if (err instanceof ApiError) failure = err;
-    else if (err instanceof ZodError || err?.type === 'entity.parse.failed' || err instanceof URIError)
+    else if (
+      err instanceof ZodError ||
+      err?.type === 'entity.parse.failed' ||
+      err instanceof URIError
+    )
       failure = new ApiError('VALIDATION_ERROR', 400);
     else if (err?.type === 'entity.too.large') failure = new ApiError('VALIDATION_ERROR', 413);
-    else if (['23001', '23503', '23505'].includes(err?.code)) failure = new ApiError('CONFLICT');
+    else if (['23001', '23503', '23505', '55P03'].includes(err?.code))
+      failure = new ApiError('CONFLICT');
     else if (['22021', '22P05', '23514'].includes(err?.code))
       failure = new ApiError('VALIDATION_ERROR', 400);
-    res
-      .status(failure.status)
-      .json({
-        error: {
-          code: failure.code,
-          message: failure.code.toLowerCase().replaceAll('_', ' '),
-          requestId: res.locals.requestId,
-        },
-      });
+    res.status(failure.status).json({
+      error: {
+        code: failure.code,
+        message: failure.code.toLowerCase().replaceAll('_', ' '),
+        requestId: res.locals.requestId,
+      },
+    });
   };
   app.use(errors);
   return app;

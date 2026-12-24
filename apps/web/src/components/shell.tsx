@@ -1,6 +1,14 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useRef, useState, Suspense } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  Suspense,
+} from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -63,6 +71,16 @@ function Header() {
         <Logo />
         <nav aria-label="Main" className="hidden items-center gap-2 lg:flex">
           {links}
+          {user && (
+            <Link
+              className="nav-link hidden xl:inline-flex"
+              href="/group"
+              aria-current={path === '/group' ? 'page' : undefined}
+            >
+              <UsersRound size={18} />
+              Group
+            </Link>
+          )}
         </nav>
         <div className="flex items-center gap-2 sm:gap-3">
           {user ? (
@@ -93,7 +111,11 @@ function Header() {
               </Button>
             </>
           )}
-          <button className="p-1 lg:hidden" aria-label="Open navigation" onClick={() => toggle(true)}>
+          <button
+            className="p-1 lg:hidden"
+            aria-label="Open navigation"
+            onClick={() => toggle(true)}
+          >
             <Menu />
           </button>
         </div>
@@ -106,7 +128,11 @@ function Header() {
               <UsersRound size={18} />
               Group order
             </Link>
-            <Link className="nav-link" onClick={() => toggle(false)} href={user ? '/profile' : '/login'}>
+            <Link
+              className="nav-link"
+              onClick={() => toggle(false)}
+              href={user ? '/profile' : '/login'}
+            >
               <UserRound size={18} />
               {user ? 'My profile' : 'Log in'}
             </Link>
@@ -161,6 +187,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
     };
   }, [identify]);
   useEffect(() => {
+    if (path === '/group' && /^#join=[\w-]{43}$/.test(window.location.hash)) {
+      sessionStorage.setItem('twiggy-join', window.location.hash.slice(6));
+      window.history.replaceState(window.history.state, '', '/group');
+    }
     if (!guest && ready && !user)
       router.replace('/login?next=' + encodeURIComponent(path + window.location.search));
   }, [guest, user, path, ready, router]);

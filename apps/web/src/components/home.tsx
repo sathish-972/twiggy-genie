@@ -18,6 +18,7 @@ import { Button } from './ui/button';
 import { Plate } from './common';
 import { useShop } from './shell';
 import { Places } from './catalog';
+import {LocalPicks} from './picks';
 
 export function Home() {
   const { user } = useShop();
@@ -137,6 +138,7 @@ export function Home() {
           </Link>
         </div>
       </section>
+      {user&&<LocalPicks key={user.city+'-'+user.profileVersion}/>}
       <section className="wrap py-9 sm:py-12">
         <div className="row mb-6">
           <h2>What are you craving?</h2>

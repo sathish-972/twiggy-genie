@@ -33,6 +33,8 @@ flowchart LR
     GenieAPI -->|Request, preferences and limited history| Model
     Model -->|Typed intent and follow-up language| GenieAPI
     GenieAPI -->|REST + JWT| API
+    GenieAPI -->|Fixed city coordinates only| Weather["Open-Meteo"]
+    API -->|Group cart snapshots over SSE| GenieAPI
     GenieAPI -->|Streamable HTTP + user JWT| MCPServer
     ExtAI -->|Streamable HTTP + Bearer JWT| MCPServer
     MCPServer -->|Verify bearer and delegate REST| API
@@ -145,7 +147,21 @@ An account-specific key derived via HKDF from `GENIE_STATE_SECRET` or the server
 
 A turn is bounded by 45 seconds, ten MCP calls, one planning step, and at most one follow-up stream. A planning request that times out after 15 seconds gets one retry within this deadline. Gemini has no tool executors, so the retry cannot replay a write. Quota failures return immediately. Each MCP call has a nine-second timeout. A short-lived SSE connection reads the latest referenced order up to three times, twelve seconds apart, and reconnects while the chat is open. Connections stop on a terminal status. These reads trade extra API traffic for live updates without a background worker.
 
-The group view derives a split estimate from a personal cart in integer paise. A future shared cart needs an owner, expiring and revocable invites, membership checks per operation, per-member food constraints and owner-only preview and placement. Sharing an account token would violate isolation.
+### Group ordering
+
+The 24 December 2026 run passed 78 Vitest checks, eight Playwright scenarios, typecheck, lint and production builds. Two browser sessions demonstrated cross-member updates and automatic tracking. Concurrency tests used separate requests against a single PGlite connection. The hosted development database passed schema and official data checks.
+
+Migration 0005 adds `order_groups`, `group_members` and `group_items`. A group belongs to one host and one restaurant. A composite foreign key binds a contribution to a membership. An authenticated diner can modify only rows selected by group, user and line. Personal carts are independent. All three tables have RLS and deny direct browser access.
+
+A host generates 32 random bytes. Only the SHA-256 digest and a 30-minute expiry persist in PostgreSQL. The raw link is returned once and carried in a URL fragment. The browser removes the fragment and keeps the pending code in tab session storage across sign-in until dismissal or successful join. A separate POST redeems it. Rotation replaces the previous digest. Revocation blocks new joins while existing members retain access.
+
+The API serializes edits on the group row. Membership and item triggers advance the revision and invalidate pending confirmations. An authenticated SSE connection streams up to ten snapshots, 2.5 seconds apart. Each read verifies the bearer, active session and membership in a fresh transaction. The web proxy forwards frames without caching. A reconnect picks up changes made during a disconnect. This works across API instances at the cost of repeated database reads.
+
+Each confirmation references exactly one personal cart or group. The host’s preview records the live cart and all member profile versions. Group checkout reuses the confirmation and order transaction, with a separate high-value approval endpoint. It locks and checks member profiles, menu data, eligibility, subtotals, host budget and current quote. A competing member write can produce a retryable conflict instead of waiting in a lock cycle. Successful placement closes the group, removes its invite and creates one owner-scoped order. The same idempotency key recovers the receipt. Group purchases are excluded from personal preference memory.
+
+### Time and weather
+
+The commerce catalog applies profile and availability filters before ranking official dishes for five Asia/Kolkata periods and three weather categories. The ranking uses food keywords, then ratings and stable IDs. Name variants are deduplicated. The Next handler selects the matching category after the commerce transaction ends. It sends fixed city coordinates to Open-Meteo. A per-process cache shares in-flight requests, caches successes for up to ten minutes and failures for 30 seconds. A three-second timeout, unknown condition, invalid response or reading older than 30 minutes suppresses the weather row. No weather call runs during checkout. Personal recommendations are never placed in the city cache.
 
 ## 8. Planned Deployment Architecture (Requires Approval)
 

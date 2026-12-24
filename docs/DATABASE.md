@@ -4,12 +4,15 @@
 > On 23 December 2026 the owner confirmed the development target. Supabase PostgreSQL 17 accepted a verified TLS connection. Four migrations and the official seed ran there. A read-only snapshot verified all 120 restaurants, all 3,000 dishes, 25 dishes per menu, all source fields, 121 validated constraints, 22 named indexes, 12 enabled triggers and RLS on all 14 tables. The project tables and active-confirmations view had no browser-role access. Synthetic fixtures and API write tests run in disposable local PGlite instances.
 
 ## Migrations (`database/migrations/`)
+On 24 December 2026 the development project applied only migration 0005. A read-only verification found five migrations, 17 RLS tables, no browser grants, 140 validated constraints, 25 named indexes and 14 enabled triggers. All 120 restaurants and 3,000 dishes still matched the official files. No data was reseeded.
+
 | File | Purpose |
 | --- | --- |
 | `0001_initial_schema.sql` | Tables, constraints, integer-paise money checks, tri-state allergen check (`unknown` + `NULL` vs `verified` + `TEXT[]`), diet profile (`veg`/`jain`/`eggetarian`/`nonveg`) vs dish classification (`veg`/`vegan`/`egg`/`non_veg`), `order_confirmations` with cart-version/price/high-value (> ₹2,000) checks, `orders` with `confirmation_id UNIQUE` + `UNIQUE(user_id, idempotency_key)`, triggers bumping `cart_version` and invalidating `PENDING` confirmations on cart changes. |
 | `0002_indexes_and_rls.sql` | Trigram/GIN search indexes, user-ownership & expiry hot-path indexes, and Supabase RLS deny-by-default baseline on all user-scoped tables. |
 | `0003_transaction_boundaries.sql` | Canonical locking/transaction sequence for `preview_order`, `place_order`, and `cancel_order`, plus `v_active_order_confirmations` view. |
 | `0004_api_only_access.sql` | Enable RLS on catalog and migration tables. Revoke browser access on project tables and the view. Make the view run with invoker privileges. |
+| `0005_group_orders.sql` | Add persistent groups, members and contributions, version triggers, restricted grants and an exclusive personal or group reference on each quote. |
 
 The runner applies the ledger and all pending DDL in one transaction. Supabase default grants could otherwise allow browser access before the last migration commits. Backend access requires an appropriately privileged server connection. No browser role receives a direct SQL access policy. The backend enforces per-user ownership even when the database role can bypass RLS.
 

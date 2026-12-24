@@ -1,1 +1,1 @@
-export { Group as default } from '@/components/extras';
+export { Group as default } from '@/components/group';

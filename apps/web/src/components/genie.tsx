@@ -441,6 +441,7 @@ export function Genie() {
           {!voice.supported.input
             ? 'Voice input unavailable in this browser.'
             : 'Review voice transcripts before sending.'}{' '}
+          {!voice.supported.output && 'Voice output unavailable in this browser. '}
           Messages may go to Gemini. Payments are simulated.
         </p>
       </section>

@@ -12,6 +12,7 @@ import {
   previewOrderRequestSchema,
   requiresHighValueConfirmation,
   type PlaceOrderInput,
+  type CartResponse,
 } from '@twiggy-genie/shared';
 import { type Context, type Route, audit, requireThat, uuid } from './server.js';
 import { destination } from './addresses.js';
@@ -22,9 +23,14 @@ const randomId = () => randomBytes(32).toString('base64url');
 const digest = (value: string) => createHash('sha256').update(value).digest();
 const previewInput = previewOrderRequestSchema.extend({ addressId: uuid.optional() });
 
-async function preview(ctx: Context, input: ReturnType<typeof previewInput.parse>) {
+type SharedBasket = { cart: CartResponse; profiles: Record<string, number> };
+export async function preview(
+  ctx: Context,
+  input: ReturnType<typeof previewInput.parse>,
+  group?: SharedBasket,
+) {
   const { sql, user } = ctx;
-  const cart = await priceCart(ctx, true);
+  const cart = group?.cart ?? (await priceCart(ctx, true));
   const address = await destination(ctx, input.addressId);
   const confirmationId = randomId();
   const q = cart.quote;
@@ -32,21 +38,21 @@ async function preview(ctx: Context, input: ReturnType<typeof previewInput.parse
   const challenge = high ? randomId() : undefined;
   await sql.query(
     `UPDATE order_confirmations SET status='INVALIDATED',invalidated_reason='USER_CANCELLED'
-    WHERE user_id=$1 AND cart_id=$2 AND status='PENDING'`,
-    [user.id, cart.id],
+    WHERE user_id=$1 AND (cart_id=$2 OR group_id=$3) AND status='PENDING'`,
+    [user.id, group ? null : cart.id, group?.cart.id],
   );
   const {
     rows: [row],
   } = await sql.query(
     `INSERT INTO order_confirmations(id,user_id,cart_id,restaurant_id,address_id,
     cart_version,profile_version,quoted_subtotal_paise,quoted_discount_paise,quoted_tax_paise,quoted_delivery_fee_paise,
-    quoted_total_paise,applied_coupon_code,quote_snapshot_json,requires_high_value_confirmation,high_value_challenge_hash,expires_at)
-    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16,clock_timestamp()+$17*interval '1 second')
+    quoted_total_paise,applied_coupon_code,quote_snapshot_json,requires_high_value_confirmation,high_value_challenge_hash,expires_at,group_id)
+    VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15,$16,clock_timestamp()+$17*interval '1 second',$18)
     RETURNING expires_at`,
     [
       confirmationId,
       user.id,
-      cart.id,
+      group ? null : cart.id,
       cart.restaurantId,
       address.id,
       cart.cartVersion,
@@ -57,10 +63,15 @@ async function preview(ctx: Context, input: ReturnType<typeof previewInput.parse
       q.deliveryFeePaise,
       q.totalPaise,
       q.appliedCouponCode,
-      JSON.stringify({ cart, deliveryInstructions: input.deliveryInstructions ?? null }),
+      JSON.stringify({
+        cart,
+        profiles: group?.profiles,
+        deliveryInstructions: input.deliveryInstructions ?? null,
+      }),
       high,
       challenge ? digest(challenge).toString('hex') : null,
       COMMERCE_DEFAULTS.CONFIRMATION_TTL_SECONDS,
+      group?.cart.id,
     ],
   );
   await audit(ctx, 'order.preview', 'cart', cart.id);
@@ -75,16 +86,21 @@ async function preview(ctx: Context, input: ReturnType<typeof previewInput.parse
   };
 }
 
-async function confirmHighValue(ctx: Context, input: ReturnType<typeof confirmHighValueSchema.parse>) {
+export async function confirmHighValue(
+  ctx: Context,
+  input: ReturnType<typeof confirmHighValueSchema.parse>,
+  groupId?: string,
+) {
   const { sql, user } = ctx;
   const args = [user.id, input.confirmationId];
   const {
     rows: [row],
   } = await sql.query(
-    `SELECT high_value_challenge_hash,cart_id FROM order_confirmations
+    `SELECT high_value_challenge_hash,coalesce(cart_id,group_id) AS cart_id FROM order_confirmations
     WHERE user_id=$1 AND id=$2 AND status='PENDING' AND requires_high_value_confirmation
+    AND group_id IS NOT DISTINCT FROM $3::uuid
     AND high_value_confirmed_at IS NULL AND expires_at>clock_timestamp() FOR UPDATE`,
-    args,
+    [...args, groupId],
   );
   requireThat(row?.high_value_challenge_hash, 'CONFIRMATION_INVALID');
   requireThat(
@@ -105,18 +121,23 @@ async function confirmHighValue(ctx: Context, input: ReturnType<typeof confirmHi
   return { confirmed: true };
 }
 
-async function place(ctx: Context, input: PlaceOrderInput) {
+export async function place(
+  ctx: Context,
+  input: PlaceOrderInput,
+  group?: { id: string; reprice: () => Promise<SharedBasket> },
+) {
   const { sql, user } = ctx;
   const {
     rows: [prior],
   } = await sql.query(
-    `SELECT id,confirmation_id,payment_method,delivery_instructions FROM orders
-    WHERE user_id=$1 AND idempotency_key=$2`,
+    `SELECT o.id,o.confirmation_id,o.payment_method,o.delivery_instructions,c.group_id FROM orders o
+    JOIN order_confirmations c ON o.confirmation_id=c.id WHERE o.user_id=$1 AND o.idempotency_key=$2`,
     [user.id, input.idempotencyKey],
   );
   if (prior) {
     requireThat(
-      prior.confirmation_id === input.confirmationId &&
+      prior.group_id === (group?.id ?? null) &&
+        prior.confirmation_id === input.confirmationId &&
         prior.payment_method === input.paymentMethod &&
         (input.deliveryInstructions === undefined ||
           input.deliveryInstructions === prior.delivery_instructions),
@@ -128,6 +149,7 @@ async function place(ctx: Context, input: PlaceOrderInput) {
   // An MCP client can submit the separate challenge with placement. Verify it
   // in this transaction after the retry check so failed orders cannot burn it.
   if (input.highValueChallengeCode) {
+    requireThat(!group, 'HIGH_VALUE_CONFIRMATION_REQUIRED');
     await confirmHighValue(ctx, {
       confirmationId: input.confirmationId,
       highValueChallengeCode: input.highValueChallengeCode,
@@ -140,11 +162,17 @@ async function place(ctx: Context, input: PlaceOrderInput) {
     WHERE user_id=$1 AND id=$2 FOR UPDATE`,
     args,
   );
-  requireThat(c, 'CONFIRMATION_INVALID');
+  requireThat(c && c.group_id === (group?.id ?? null), 'CONFIRMATION_INVALID');
   requireThat(c.status !== 'CONSUMED', 'CONFIRMATION_ALREADY_USED');
   requireThat(c.status === 'PENDING', 'CONFIRMATION_INVALID');
   requireThat(c.expires_at > c.checked_at, 'CONFIRMATION_EXPIRED');
-  const cart = await priceCart(ctx, true);
+  const live = await group?.reprice();
+  if (live)
+    requireThat(
+      isDeepStrictEqual(live.profiles, c.quote_snapshot_json.profiles),
+      'PROFILE_VERSION_MISMATCH',
+    );
+  const cart = live?.cart ?? (await priceCart(ctx, true));
   const address = await destination(ctx, c.address_id);
   const snapshot = cartResponseSchema.parse(c.quote_snapshot_json.cart);
   const instructions = c.quote_snapshot_json.deliveryInstructions;
@@ -155,7 +183,7 @@ async function place(ctx: Context, input: PlaceOrderInput) {
   const confirmation = orderConfirmationSchema.parse({
     confirmationId: c.id,
     userId: user.id,
-    cartId: c.cart_id,
+    cartId: c.cart_id ?? c.group_id,
     cartVersion: c.cart_version,
     profileVersion: c.profile_version,
     restaurantId: c.restaurant_id,
@@ -238,7 +266,14 @@ async function place(ctx: Context, input: PlaceOrderInput) {
   }
   await recordEvent(ctx, order.id, null, 'PLACED', order.created_at);
   await audit(ctx, 'order.place', 'order', order.id);
-  await clearCart(ctx);
+  if (group) {
+    const closed = await sql.query(
+      `UPDATE order_groups SET closed_at=clock_timestamp(),order_id=$3,
+      invite_hash=NULL,invite_expires=NULL,version=version+1 WHERE id=$1 AND owner_id=$2 AND closed_at IS NULL RETURNING id`,
+      [group.id, user.id, order.id],
+    );
+    requireThat(closed.rows.length, 'CONFLICT');
+  } else await clearCart(ctx);
   return orderDetail(ctx, order.id);
 }
 

@@ -141,6 +141,7 @@ export function mountOrders(app: Express, route: Route) {
               ORDER BY i.menu_item_id,i.quantity,i.customizations_json->'selections') AS items
            FROM orders o JOIN order_items i ON i.order_id=o.id
            WHERE o.user_id=$1 AND o.status='DELIVERED'
+             AND NOT EXISTS (SELECT 1 FROM order_groups g WHERE g.order_id=o.id)
            GROUP BY o.id,o.created_at,o.restaurant_id
          )
          SELECT id AS "orderId",count(*) OVER (PARTITION BY restaurant_id,items)::int AS frequency

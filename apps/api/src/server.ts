@@ -110,6 +110,7 @@ export type Route = (
   handler: (ctx: Context, req: Request) => Promise<unknown>,
   status?: number,
   hasQuery?: boolean,
+  stream?: boolean,
 ) => RequestHandler;
 
 export async function audit(

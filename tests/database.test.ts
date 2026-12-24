@@ -22,6 +22,7 @@ describe('Phase 2 database migrations (offline checks)', () => {
       '0002_indexes_and_rls.sql',
       '0003_transaction_boundaries.sql',
       '0004_api_only_access.sql',
+      '0005_group_orders.sql',
     ]);
   });
 
