@@ -2,7 +2,9 @@
 
 Find meals that fit your diet, allergens and budget. Order through the Twiggy storefront or connect an external assistant to the authenticated Streamable HTTP MCP server.
 
-> The [Genie agent](#talk-to-genie) uses Gemini and all eight authenticated [MCP tools](#connect-an-mcp-client). The storefront includes [group orders and local recommendations](#group-orders-and-local-recommendations) through the [Commerce API](docs/API.md). Development data includes 120 official restaurants and 3,000 dishes. [Official sample results](#evaluation-status) and the [security audit](docs/SECURITY_AUDIT.md) are available. Production deployment is pending.
+**[Open Twiggy Genie](https://twiggy-genie-gold-ten.vercel.app)** · [Connect an assistant](https://twiggy-genie-gold-ten.vercel.app/mcp-connect) · [Web health](https://twiggy-genie-gold-ten.vercel.app/api/health)
+
+Create an account with test details and use a fictional address. Checkout and delivery are simulated. The [Genie agent](#talk-to-genie) uses Gemini and all eight authenticated [MCP tools](#connect-an-mcp-client). The storefront includes [group orders and local recommendations](#group-orders-and-local-recommendations) through the [Commerce API](docs/API.md). The live catalog contains 120 official restaurants and 3,000 dishes. See [official sample results](#evaluation-status), the [security audit](docs/SECURITY_AUDIT.md) and [deployment runbook](docs/DEPLOYMENT.md).
 
 ## Monorepo Structure
 
@@ -148,10 +150,12 @@ With the official inputs, an API key and the shared package available, `npm run 
 
 ## Connect an MCP client
 
-Start the API and MCP service together with `npm run dev`, or run `npm run dev:api` and `npm run dev:mcp` in separate terminals after building the shared package. Use **one origin** for the evaluation contract. Locally that is `http://127.0.0.1:4001`. After hosting, replace it with the gateway's HTTPS origin.
+For the hosted service, POST the profile below to [the token endpoint](https://mcp-production-b4bced80.up.railway.app/api/eval/token) and connect to [the MCP endpoint](https://mcp-production-b4bced80.up.railway.app/mcp) with the returned bearer. In the Node example set `origin` to `https://mcp-production-b4bced80.up.railway.app`. Both paths use the same origin.
+
+For local development start the API and MCP service together with `npm run dev`, or run `npm run dev:api` and `npm run dev:mcp` in separate terminals after building the shared package. Use `http://127.0.0.1:4001` for both paths.
 
 1. Send JSON to `POST /api/eval/token`, for example `{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":500}`. The response contains only `token`. Each call creates a fresh customer with a default address. Diet accepts `veg`, `jain`, `eggetarian` or `nonveg`. The optional budget is in rupees.
-2. Choose **Streamable HTTP** in MCP Inspector or another remote client. Set the URL to `http://127.0.0.1:4001/mcp`. Supply the returned token through its private Bearer field, or set `Authorization: Bearer <token>` on every request, including initialization. Keep tokens out of shell history and screenshots. Regular customers can use their [login access token](docs/API.md). Revoked and expired sessions are rejected.
+2. Choose **Streamable HTTP** in MCP Inspector or another remote client. Set the URL to the hosted endpoint above or `http://127.0.0.1:4001/mcp` locally. Supply the returned token through its private Bearer field, or set `Authorization: Bearer <token>` on every request, including initialization. Keep tokens out of shell history and screenshots. Regular customers can use their [login access token](docs/API.md). Revoked and expired sessions are rejected.
 3. Connect and list tools. The following example runs in the repository root with Node's ES module mode. It requests a token in memory and prints only tool names.
 
 ```js
@@ -230,9 +234,13 @@ To reproduce, install the [official files](docs/DATA_IMPORT.md), configure `GOOG
 
 The [Google standard text rates](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite) used per million tokens were $0.25 input, $0.025 cached input and $1.50 output including thinking. **Full cost is unavailable.** Usage was missing on 11 of 66 baseline model attempts and 7 of 67 rerun attempts. The estimates cover only returned counts. See the [evaluation report and failure walkthrough](docs/EVALUATION_REPORT.md) and [saved results](evals/results/README.md).
 
+The [six targeted retries](evals/results/phase8-review/summary.md) completed without finding eligible matches or placing orders. They passed 0/6 with zero measured constraint violations. The [catalog investigation](docs/EVALUATION_REPORT.md#phase-8-catalog-review) explains the conflicts. These separate attempts leave the full-run score at 33/40.
+
 ### Engineering validation
 
-**Phase 7, 24 December 2026.** Typecheck, lint, all production builds, 86/86 Vitest tests and 9/9 Chrome Playwright tests passed. [Two hosted PostgreSQL races](docs/SECURITY_AUDIT.md#hosted-placement-race) each consumed one confirmation and produced one simulated order. Sustained load, physical audio and the public deployment remain unverified.
+**Phase 8, 24–25 December 2026.** Typecheck, lint, production builds, 90/90 Vitest tests and 9/9 local Chrome scenarios passed. Public MCP Inspector passed 8/8. Real Gemini streaming, Hinglish edits, explicit checkout, group synchronization, live tracking and persistence across container replacements were verified. See the [handover](docs/HANDOVER.md) for the separate public Chrome results, intermittent connection resets, voice testing limits and the hosting transition due in January.
+
+**Phase 7, 24 December 2026.** Typecheck, lint, all production builds, 86/86 Vitest tests and 9/9 Chrome Playwright tests passed. [Two hosted PostgreSQL races](docs/SECURITY_AUDIT.md#hosted-placement-race) each consumed one confirmation and produced one simulated order.
 
 **Bonus verification, 24 December 2026.** Typecheck, lint and production builds passed. Vitest passed 78/78 across eleven files and Chrome Playwright passed 8/8. The suite retains all previous 68 tests and six browser scenarios. The new checks cover shared checkout, member permissions, changed diets and allergies, meal periods, weather ranking and fallback, and preference revalidation. Two separate browser sessions verified desktop and mobile edits over SSE and rejection of a stale preview. The order screen moved from placed to accepted automatically. Genie received a separate client’s cancellation without a page refresh.
 

@@ -27,8 +27,8 @@
 | **5** | Genie Web Application (`apps/web`) | Next.js App Router storefront (browse, search, dietary/spice/budget filters, restaurant detail, customization modal), auth pages, persistent cart drawer, checkout with idempotency key & live server quote, order history & live status timeline, shadcn/ui component primitives, accessible dark/light polished UI | Component checks + `next build` + responsive visual verification |
 | **6** | Genie AI Chat Assistant | Streaming `/api/shop/genie` with Gemini, the Vercel AI SDK, authenticated MCP, voice, persistent chat context, delivered-basket preferences and explicit approval | Live conversations and safety integration tests |
 | **7** | E2E Testing, Security Audit & AI Evals | Playwright E2E suite (`tests/e2e/`) covering auth -> browse -> Genie chat -> cart -> checkout -> order status -> cross-user isolation, automated AI/MCP eval harness outputting **verified** JSON/Markdown reports to `evals/results/`, OWASP Top 10 / LLM Top 10 checklist | All Vitest + Playwright suites pass; verified eval report saved |
-| **8** | Bonus Features (30 pts target) & Demo Polish | Targeted high-impact bonus features (see below), OpenAPI/Swagger docs, MCP connection guide for Claude/Cursor/MCP Inspector, architecture ADR polish, demo script & interview defense guide | Full regression suite passes |
-| **9** | Deployment Readiness *(Requires Approval)* | Vercel config (`apps/web`), Railway configs (`apps/api`, `apps/mcp`), health/readiness probes, secret checklist, production CORS/Origin hardening, rollback plan | Deployed **only after** explicit user approval |
+| Bonus | Shared ordering, voice, languages, meal and weather suggestions | Implemented before Phase 7. See the bonus verification record below. | Local and live integration checks |
+| **8** | Production deployment and verification | Existing Vercel, Railway and Supabase services, production protections, public MCP and Chrome checks, [rollback](DEPLOYMENT.md#rollback) | Approved and live. See [release checks and remaining risks](HANDOVER.md). |
 
 ---
 
@@ -67,7 +67,7 @@ Phase 3 implementation and verification checklist
 9. **Exit checks** — Verify live DB ownership, transaction rollback, race handling, triggers, grants and RLS including the active-confirmations view. Exercise auth failures, fresh eval isolation, cross-user denial, ETA, closed restaurants, cart conflicts, diet/allergen/budget traps, injected text, price drift, stale/replayed IDs, threshold boundaries, duplicate requests and lifecycle transitions in API tests. Run typecheck, lint, tests and build. Update README and AI_USAGE.md with actual results.
 
 ### Phase 4 — MCP Server (`apps/mcp`, port `4001`)
-The [gateway and ordering workflow](../README.md#connect-an-mcp-client) are implemented locally. The same origin serves both evaluation tokens and Streamable HTTP. See [AI_USAGE.md](../AI_USAGE.md) for client, Inspector and regression validation. Public hosting remains a deployment task.
+The [gateway and ordering workflow](../README.md#connect-an-mcp-client) run locally and on Railway. The same origin serves both evaluation tokens and Streamable HTTP. See [AI_USAGE.md](../AI_USAGE.md) for client, Inspector and regression validation.
 - Official MCP TypeScript SDK with Streamable HTTP transport on `/mcp` and health endpoint on `/health`.
 - DNS rebinding / Origin validation & strict Host allowlist for local and production environments.
 - Stateless-friendly request handling so horizontal scaling on Railway works cleanly.
@@ -111,7 +111,7 @@ Verified on 24 December 2026. [Official M6 runs](EVALUATION_REPORT.md) improved 
 
 ## Bonus features and supporting work
 
-At the bonus milestone, all 78 Vitest tests, eight Chrome scenarios, typecheck, lint and production builds passed. The five development migrations and official catalog passed read-only verification. Hardware voice quality, production deployment and sustained load testing remain unverified.
+At the bonus milestone, all 78 Vitest tests, eight Chrome scenarios, typecheck, lint and production builds passed. The five development migrations and official catalog passed read-only verification. Hardware voice quality and sustained load testing remain unverified.
 
 - G1–G3 use streamed Gemini follow-ups and MCP traces, delivered personal order history and automatic tracking in chat.
 - English, Hindi and Hinglish are available. Speech input requires a reviewed transcript and explicit Send. Spoken output is opt-in. Device testing remains open.
@@ -124,4 +124,4 @@ The storefront supports reorder and includes an MCP connection page. A budget co
 
 The [official brief](../PROBLEM_STATEMENT.md) and [v1 files](DATA_IMPORT.md) are available. The development database was migrated and seeded with official data only. Preserve the original profile and restaurant data for intent #6 despite its missing restaurant name.
 
-Phase 7 was approved after the agent and bonus work. See [Genie setup](../README.md#talk-to-genie) and [validation results](../README.md#evaluation-status). The development database has all five migrations. Obtain explicit approval before deployment or paid service changes.
+The owner approved Phase 8 and the deployment of the existing services. All five migrations were present. See [Genie setup](../README.md#talk-to-genie) and [validation results](../README.md#evaluation-status). Keep the existing projects and account scope. Further paid changes require explicit approval. Submission belongs to the owner.

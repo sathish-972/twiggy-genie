@@ -163,12 +163,12 @@ Each confirmation references exactly one personal cart or group. The host’s pr
 
 The commerce catalog applies profile and availability filters before ranking official dishes for five Asia/Kolkata periods and three weather categories. The ranking uses food keywords, then ratings and stable IDs. Name variants are deduplicated. The Next handler selects the matching category after the commerce transaction ends. It sends fixed city coordinates to Open-Meteo. A per-process cache shares in-flight requests, caches successes for up to ten minutes and failures for 30 seconds. A three-second timeout, unknown condition, invalid response or reading older than 30 minutes suppresses the weather row. No weather call runs during checkout. Personal recommendations are never placed in the city cache.
 
-## 8. Planned Deployment Architecture (Requires Approval)
+## 8. Production deployment
 
-- **Vercel** runs `apps/web` with server-only `API_BASE_URL`, `MCP_BASE_URL`, `GOOGLE_GENERATIVE_AI_API_KEY`, `GEMINI_MODEL` and `GENIE_STATE_SECRET`. Preserve streaming and the public Host and scheme through the proxy.
-- **Railway (Service 1):** `apps/api` (port from `PORT` env, `DATABASE_URL`, `JWT_SECRET`, `CORS_ALLOWED_ORIGINS`).
-- **Railway (Service 2)** runs `apps/mcp` with `PORT`, `API_BASE_URL`, `MCP_BASE_URL` and `MCP_ALLOWED_ORIGINS`. Publish both evaluation and MCP paths at the same HTTPS origin. Keep the API signing keys and PostgreSQL URL out of this service.
-- **Supabase:** Managed PostgreSQL database with migrations applied from `database/migrations`.
+- [Vercel](https://twiggy-genie-gold-ten.vercel.app) runs Next.js and Genie in Dublin. Same-origin writes and strict Secure HttpOnly cookies protect the browser session. The server streams model events and proxies order and group SSE. The [web dependency probe](https://twiggy-genie-gold-ten.vercel.app/api/health) avoids model calls and checkout.
+- The [Railway Commerce API](https://api-production-a2dfbe85.up.railway.app/ready) owns authentication, authorization, pricing and database access. The [Railway MCP gateway](https://mcp-production-b4bced80.up.railway.app/mcp) serves both `POST /api/eval/token` and `/mcp`. The gateway delegates to Commerce. A shared server credential authenticates forwarded client attribution. User actions still require the customer's bearer.
+- Both Railway services use one EU West replica near Supabase in Ireland. The API verifies the database hostname and CA over outbound IPv6. PostgreSQL persists carts and orders across process replacement. Development and production currently share this database. Keep synthetic data and test migrations isolated.
+- Admission counters are in memory. A restart resets them and multiple replicas would need shared limits. The [runbook](docs/DEPLOYMENT.md) covers provider configuration, probes, limits and rollback. The [handover](docs/HANDOVER.md) records release checks.
 
 ## Evaluation and verification
 
