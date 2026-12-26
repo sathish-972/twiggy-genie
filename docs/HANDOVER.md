@@ -1,5 +1,27 @@
 # Twiggy Genie handover
 
+## Live release on 26 December 2026 (IST)
+
+At the application freeze, GitHub main and Vercel production matched [e8a4fdc](https://github.com/sathish-972/twiggy-genie/commit/e8a4fdc755229549f7c17d60f5ebb0753bf1a2dd). Typecheck, lint, production builds, 97 Vitest tests, ten local Chrome scenarios and four targeted live checks passed. The live checks included native speech synthesis events and a simulated Hindi approval that stayed in the draft until Send.
+
+**Physical voice check passed on the owner's setup.** The owner heard Genie on the live site and confirmed that Hands-free, Stop and Mute worked. The remaining [spoken checkout check](LIVE_DEMO.md#manual-voice-acceptance-test) requires a fresh cart preview. Verify that saying yes alone places no order and that the transcript still needs an explicit Send. Above ₹2,000, verify the second approval separately.
+
+### Earlier release 6ccbb46
+
+[6ccbb46](https://github.com/sathish-972/twiggy-genie/commit/6ccbb469c13864d7dddc95336f9c46b9c68d95d1) restored the voice hook, Genie client and chat component from `86cff46` while keeping the logout fix. Typecheck, lint, builds, 94 Vitest tests and three targeted Chrome scenarios passed. No migration or provider configuration changed.
+
+### Earlier release ef71d0d
+
+The previous release briefly used explicit microphone track capture. The following results apply to that earlier version.
+
+Typecheck, lint, production builds, 94 Vitest tests and ten local Chrome scenarios passed. On production, the registration and sign-out flow and voice failure handling passed. A separate Chrome test used a generated phrase through a virtual microphone. Recognition returned the expected word in the draft, the audio track closed and zero messages were sent. The first two attempts needed test navigation and timing corrections. Physical microphone and speaker testing remains open.
+
+### Remaining work
+
+Feature development is frozen. The [submission audit](COMPETITION_READINESS.md) confirmed 13 nonempty public commits across five IST dates, clean anonymous Chrome access, a passing registration-to-history flow, two separate evaluation identities, all eight Inspector calls and an exact read-only catalog match. Use the [demo and submission text](LIVE_DEMO.md) and [interview notes](INTERVIEW_PREPARATION.md). The owner controls billing and submission.
+
+Railway reported 28 trial days remaining on 26 December. Check the transition by **15 January 2027** and keep the original public URLs working through **31 January**. The owner can separately verify the physical checkout steps. The sections below preserve the earlier release record.
+
 ## Release status on 25 December 2026 (IST)
 
 Phase 8 is live. Both providers are linked to [sathish-972/twiggy-genie](https://github.com/sathish-972/twiggy-genie) on `main`. The verified application revision is [3c04304](https://github.com/sathish-972/twiggy-genie/commit/3c043047e6f87b61a2d241d78c4b28a5b79fbf0d). It added hosted browser verification and fixed guest session handling after the production configuration in `41a8bde`. The competition form has **not** been submitted.
@@ -19,7 +41,7 @@ Use this same checkout, Git history, Supabase project, Railway production enviro
 
 The web project runs in Dublin. The two Railway services run in EU West with one replica each. Keep API outbound IPv6 enabled for the verified TLS connection. The existing database is shared with development. Use disposable test identities and fictitious addresses. Orders and deliveries are simulated.
 
-## Last completed work and working tree
+## Working tree at the 25 December handover
 
 The last application change was guest-session handling and opt-in public browser testing. The 25 December follow-up verified Vercel's GitHub link to `main`, both Railway deployment revisions, HTTPS health, guest access and remaining trial credit. The release documentation and handover follow that application revision.
 
@@ -41,13 +63,13 @@ At the start of the handover, local `main` matched `origin/main` at `3c04304`. T
 
 The 24 December public run passed six of nine. After the release changes, eight passed and the catalog text test timed out loading registration. On 25 December the first full public run passed **8/9** in 3.4 minutes. The catalog test passed. Chrome reported `net::ERR_CONNECTION_RESET` on navigation to `/register` in the registration-to-history scenario. The unchanged scenario passed by itself in 23.3 seconds. The two runs are separate. Nine additional clean registration page probes loaded the form, with one image request reset. The underlying cause is unresolved.
 
-The **last completed live check** was a second unmodified public Chrome suite on 25 December. All **9/9 passed in 3.6 minutes**. Its registration-to-history case logged one HTTP 401 in the console. The test passed again in a separate diagnostic run with no failing response captured. The endpoint responsible for the earlier 401 is unknown. There is no claim of a consistently clean console. Local evidence on this workstation includes the ignored `tmp/production-25`, `tmp/retry-registration`, `tmp/production-confirm-25` and `tmp/registration-watch` test directories.
+On 25 December the second unmodified public Chrome suite completed. All **9/9 passed in 3.6 minutes**. Its registration-to-history case logged one HTTP 401 in the console. The test passed again in a separate diagnostic run with no failing response captured. The endpoint responsible for the earlier 401 is unknown. There is no claim of a consistently clean console. Local evidence on this workstation includes the ignored `tmp/production-25`, `tmp/retry-registration`, `tmp/production-confirm-25` and `tmp/registration-watch` test directories.
 
-**Next implementation step:** isolate the intermittent browser errors before changing any session behavior. Use the [hosted Playwright commands](DEPLOYMENT.md#live-verification) with the registration test filtered by `--grep "Registration, login"`. Record response status, allowlisted route names and network error classes only. Check for a request crossing logout or session refresh and compare with an independent connection. If a product defect is reproducible, add a regression test, fix the specific request and rerun the full suite. Keep authentication and refresh enforcement intact.
+The 26 December release addressed a session race that could trigger a refresh after logout. A fresh public registration-to-history run passed. An independent network comparison remains open. If symptoms recur, record only safe route names, status codes and error classes. Keep the feature freeze in place.
 
 ## Deployment operations and risks
 
-No provider sign-in, project import, migration, new domain or application release is currently required. After documentation publication, check the GitHub branch, deployment aliases and the three service health probes. Providers can skip a documentation-only release. Compare application files with `3c04304` before treating that as a stale deployment. Use the [deployment runbook](DEPLOYMENT.md) for test commands, environment separation, rollback and health probes. Platform probes are configured. No external monitoring subscription was activated.
+No project import, new domain, migration or application code change is needed. Compare Railway application files with `3c04304` and the web application with `e8a4fdc` when checking for drift. The [deployment runbook](DEPLOYMENT.md) covers environment separation, test commands, rollback and health probes. No external monitoring subscription was activated.
 
 - Before **27 December 2026 at 11:59 PM IST**, recheck the public URLs, evaluation token flow and chat from a signed-out browser. Submission remains with the project owner.
 - The [Railway trial](https://docs.railway.com/pricing/free-plan) was active on 24 and 25 December. At credit exhaustion or around **23 January 2027**, services stop. Review the account before that point, select Free and redeploy both existing services as required. Recheck IPv6, cold starts, health and the full order flow. Free services can sleep. Keep the solution available through **31 January 2027**.

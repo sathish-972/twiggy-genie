@@ -232,3 +232,12 @@ This file transparently documents how AI tools were used during development, wha
 - Added replay, Stop, Mute, voice selection, volume, a test phrase, opt-in Auto-speak and visible playback and recognition states. Speech remains optional. The microphone stays off during playback and briefly afterwards to reduce feedback.
 - Hands-free sends a finalized request once after recognition ends. Pending approvals and affirmative transcripts stay available for manual review. The server rejects automatic voice approvals, including the extra confirmation for orders above ₹2,000.
 - Typecheck, lint and production builds passed. Vitest passed 97/97 and Chrome passed 10/10 after correcting the test double for a browser voice. Automated speech tests used controlled events. A separate muted Chrome check saw native Indian English playback start and end for manual and automatic readings. Audible output, physical Stop controls and spoken checkout still require an owner retest.
+- After deployment of `e8a4fdc`, four live browser checks passed. The owner then physically verified audible Genie replies, Hands-free, Stop and Mute. The live Hindi approval test used a simulated transcript. Spoken checkout on a physical device remains unverified.
+
+## Entry 019 — Final submission audit
+
+**26 December 2026 · OpenAI Codex**
+
+- Reconciled public GitHub history, deployment revisions and submission documentation against the frozen application at `e8a4fdc`. All 13 commits had file changes across five IST dates. The Railway services matched the backend source at the freeze.
+- Rechecked anonymous access in an isolated Chrome context and ran the public registration-through-history Playwright case. Two fresh evaluation identities each listed the eight typed MCP tools and saw an empty cart. Inspector exercised the full simulated order and cancellation flow. Supabase read-only verification matched the official source fields.
+- Checked the existing Railway trial and Vercel plan. Documented the gap before 31 January and the remaining physical checkout test. Preserved the original M6 results and release test counts. This audit did not repeat the full regression suite or official evaluations, change features, purchase hosting or submit the competition form.

@@ -1,6 +1,6 @@
 # Production deployment
 
-Last release checks on 24–25 December 2026. See the [handover](HANDOVER.md) for exact test outcomes and outstanding risks. This is a competition demo. Checkout and delivery are simulated. Use test names and addresses only.
+Release checked 24–26 December 2026. The [submission audit](COMPETITION_READINESS.md) identifies the frozen web and backend revisions. See the [handover](HANDOVER.md) for exact test outcomes and outstanding risks. This is a competition demo. Checkout and delivery are simulated. Use test names and addresses only.
 
 | Component | Production | Health |
 | --- | --- | --- |
@@ -60,7 +60,7 @@ Confirm streaming using the actual trace events before the final response and a 
 
 ## Availability through 31 January 2027
 
-- [Railway trial and Free](https://docs.railway.com/pricing/free-plan) have different terms. The verified account was trialing with $5 credit for 30 days on 24 December. That runs out around **23 January or earlier** if usage consumes the credit. Review the Plans page well before then. Select Free and redeploy both services if required. Free includes $5 monthly, three services in one project, up to 0.5 GB RAM and 1 vCPU per service. Idle services can sleep within five to ten minutes. Exhausted credit stops services. Free does not guarantee region choice. Repeat the IPv6, readiness, latency, token and browser checks after a transition.
+- On 26 December the existing Railway workspace reported 28 trial days remaining and about $4.82 of the one-time $5 credit left. Treat **23 January 2027** as an estimate. Earlier credit exhaustion also stops services. Review the Plans and Usage pages by **15 January**. [Railway Free](https://docs.railway.com/pricing/free-plan) includes $5 of resource usage each month. The two services fit its three-service limit. Each must stay within 0.5 GB and 1 vCPU. Services can sleep after five to ten minutes without outbound traffic. Exhausted credits stop service. Region choice is limited. Plan for an interruption at the trial cutoff. If choosing Free, switch in Plans and redeploy both existing services as required. Preserve the original domains. Check outbound IPv6, API readiness, both health checks and authenticated Inspector access after an idle period.
 - At [standard Railway rates](https://docs.railway.com/pricing/plans), 0.30 GB average combined memory, 0.03 vCPU and 2 GB monthly traffic would cost $3.70 in usage. Actual usage varies. Hobby is $5 per month minimum including $5 usage, with overages. Do not enable a paid subscription without approval.
 - [Vercel Hobby](https://vercel.com/docs/plans/hobby) is for [personal or noncommercial use](https://vercel.com/legal/terms). Its included limits include one million function calls, four CPU hours and 100 GB transfer. Exhaustion can pause service. [Pro](https://vercel.com/docs/plans/pro-plan) starts at $20 per month.
 - [Supabase Free](https://supabase.com/pricing) allows 500 MB database storage and 5 GB egress. The verified database measured 14 MB. Low activity for seven days can lead to a pause. Check project status and restore through the dashboard if paused. Pro starts at $25 per month. No upgrade was made.

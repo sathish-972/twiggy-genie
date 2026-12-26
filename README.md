@@ -4,7 +4,21 @@ Find meals that fit your diet, allergens and budget. Order through the Twiggy st
 
 **[Open Twiggy Genie](https://twiggy-genie-gold-ten.vercel.app)** · [Connect an assistant](https://twiggy-genie-gold-ten.vercel.app/mcp-connect) · [Web health](https://twiggy-genie-gold-ten.vercel.app/api/health)
 
-Create an account with test details and use a fictional address. Checkout and delivery are simulated. The [Genie agent](#talk-to-genie) uses Gemini and all eight authenticated [MCP tools](#connect-an-mcp-client). The storefront includes [group orders and local recommendations](#group-orders-and-local-recommendations) through the [Commerce API](docs/API.md). The live catalog contains 120 official restaurants and 3,000 dishes. See [official sample results](#evaluation-status), the [security audit](docs/SECURITY_AUDIT.md) and [deployment runbook](docs/DEPLOYMENT.md).
+Create an account with a test email and a fictional address. Checkout and delivery are simulated. No shared login is required. External evaluators can [create an isolated MCP user](#connect-an-mcp-client) without signing up in the storefront.
+
+## Release status · 26 December 2026
+
+The [approved application](https://github.com/sathish-972/twiggy-genie/tree/e8a4fdc755229549f7c17d60f5ebb0753bf1a2dd) serves 120 restaurants and 3,000 dishes across six cities. The [readiness checklist](docs/COMPETITION_READINESS.md) maps each requirement to evidence and limitations.
+
+| Area | Verified behavior |
+| --- | --- |
+| M1–M2 | [Profiles, search and checkout](#use-the-storefront) use the Commerce API. Customers can edit a cart, track a simulated delivery and cancel eligible orders. |
+| M3–M5 | [Genie](#talk-to-genie) and external assistants share eight authenticated MCP tools. Code checks diet, allergens, budget, ETA and the current quote. Genie waits for approval after preview and asks again above ₹2,000. |
+| M6 | [33 of 40 official sample tasks passed](#evaluation-status). There were zero observed constraint violations across 39 completed cases. The timeout counts as a failure. |
+| G1–G3 | Streaming chat exposes expandable tool traces. Delivered orders inform “my usual” and order updates appear in chat. |
+| Bonus | Voice input and output, Hinglish, [group carts and recommendations by local time and weather](#group-orders-and-local-recommendations) are live. A spoken checkout was tested with simulated speech only. |
+
+See the [architecture](ARCHITECTURE.md), [AI usage log](AI_USAGE.md), [security audit](docs/SECURITY_AUDIT.md) and [deployment runbook](docs/DEPLOYMENT.md). Railway's trial needs a transition before the end of January.
 
 ## Monorepo Structure
 
@@ -67,7 +81,7 @@ The repository includes synthetic fixtures. The original competition dataset and
    Skip the copy if `.env` already exists. Configure DATABASE_URL with verified TLS. Generate separate random values for JWT_SECRET and JWT_REFRESH_SECRET with at least 32 characters each. Never commit `.env`.
 3. **Install dependencies:**
    ```bash
-   npm install
+   npm ci
    ```
 4. **Build shared package & apps:**
    ```bash
@@ -244,6 +258,10 @@ The [six targeted retries](evals/results/phase8-review/summary.md) completed wit
 
 ### Engineering validation
 
+**Approved build, 26 December 2026.** Typecheck, lint, production builds, 97/97 Vitest tests and 10/10 local Chrome scenarios passed. Four targeted live voice checks passed. The owner confirmed recognition, transcription, audible replies, Hands-free, Stop and Mute. Spoken checkout on a physical device remains unverified.
+
+**Public contract, 26 December 2026.** Two identical profile requests returned separate evaluation identities. Both tokens listed the eight typed tools and opened empty carts. Inspector exercised all eight tools over public HTTPS, including placement, tracking, cancellation and a simulated refund. Read-only Supabase verification matched every official field. See the [audit](docs/COMPETITION_READINESS.md) for scope and remaining availability risks.
+
 **Phase 8, 24–25 December 2026.** Typecheck, lint, production builds, 90/90 Vitest tests and 9/9 local Chrome scenarios passed. Public MCP Inspector passed 8/8. Real Gemini streaming, Hinglish edits, explicit checkout, group synchronization, live tracking and persistence across container replacements were verified. See the [handover](docs/HANDOVER.md) for the separate public Chrome results, intermittent connection resets, voice testing limits and the hosting transition due in January.
 
 **Phase 7, 24 December 2026.** Typecheck, lint, all production builds, 86/86 Vitest tests and 9/9 Chrome Playwright tests passed. [Two hosted PostgreSQL races](docs/SECURITY_AUDIT.md#hosted-placement-race) each consumed one confirmation and produced one simulated order.
@@ -252,13 +270,13 @@ The [six targeted retries](evals/results/phase8-review/summary.md) completed wit
 
 Two additional live Chrome checks passed on the final build with both Gemini and Open-Meteo enabled.
 
-The [development database verification](docs/DATABASE.md) passed after migration 0005. Integration writes and concurrent HTTP tests used disposable PGlite databases with a single connection. Multi-connection load testing remains open. Live city-centre requests returned fresh conditions for all six cities. The first live mobile weather check displayed the unavailable state. A retry showed the current temperature and attribution. Simulated speech events checked input review, output controls and the unsupported-browser fallback. Physical audio hardware remains untested. These checks do not provide M6 metrics.
+The [development database verification](docs/DATABASE.md) passed after migration 0005. Integration writes and concurrent HTTP tests used disposable PGlite databases with a single connection. Multi-connection load testing remains open. Live city-centre requests returned fresh conditions for all six cities. The first live mobile weather check displayed the unavailable state. A retry showed the current temperature and attribution. Simulated speech events checked input review, output controls and the unsupported-browser fallback. These checks do not provide M6 metrics.
 
 **Phase 6 validation, 23 December 2026.** Typecheck, lint and production builds passed. Vitest passed 68/68 in nine files, including the existing 57. Playwright passed 6/6 in Chrome, including the five storefront scenarios. The eleven new Vitest tests use explicit plans with a real gateway and isolated API to check consent, tampering, user isolation, catalog injection, Jain and allergen rules, budget, timing, atomic edits, delivered-order preferences, timeouts and call limits.
 
 **Live checks.** Gemini 3.1 Flash-Lite completed the eight-turn ordering script through all eight MCP tools. Two additional model requests successfully removed biryani and swapped paneer for a milder dish. Two repeat conversations timed out. After adding a single retry for a timed-out planning request, the eight-turn run passed again. A retry can consume extra provider quota. Genie does not retry cart changes or order placement.
 
-The optional live Chrome scenario passed with a real Gemini recommendation request, history restoration, explicit Send after a Hindi transcript, simulated order placement and a live MCP tracking update. Browser speech events were injected. Physical microphone recognition and audible output still need device testing. These are integration checks on a disposable copy of the official data. They do not measure M6 task success.
+The optional live Chrome scenario passed with a real Gemini recommendation request, history restoration, explicit Send after a Hindi transcript, simulated order placement and a live MCP tracking update. Browser speech events were injected. These are integration checks on a disposable copy of the official data. They do not measure M6 task success.
 
 **Phase 5 validation, 23 December 2026.** Typecheck, lint and all production builds passed. Vitest passed all 57 existing tests across eight files. Playwright passed 5/5 in Chrome against the production frontend and an isolated official catalog. Coverage included registration, onboarding, sign-in, filters, closed restaurants, budget limits, menu browsing, cart quantity and replacement, confirmation, high-value approval, tracking, history, cancellation, reorder, live MCP search and session boundaries. The tests checked layouts at 320, 390, 810 and 1440 pixels. No hosted deployment or real payment was tested.
 
@@ -268,6 +286,9 @@ See the [official data audit](./docs/DATA_IMPORT.md) and [database instructions]
 
 ## Key Documentation
 
+- [Competition readiness](docs/COMPETITION_READINESS.md) — Scoring checklist, test evidence, hosting options and remaining gaps
+- [Five-minute demo](docs/LIVE_DEMO.md) — Walkthrough, manual voice checks and three-line submission draft
+- [Interview preparation](docs/INTERVIEW_PREPARATION.md) — Design choices, safeguards and evaluation failures
 - [ARCHITECTURE.md](./ARCHITECTURE.md) — Architecture diagram, boundaries, and interview-ready rationale
 - [docs/IMPLEMENTATION_PLAN.md](./docs/IMPLEMENTATION_PLAN.md) — Phased roadmap for 100 core + 30 bonus points
 - [PROBLEM_STATEMENT.md](./PROBLEM_STATEMENT.md) — Problem framing and scoring goals

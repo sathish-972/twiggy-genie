@@ -2,7 +2,7 @@
 
 ## 1. High-Level Overview
 
-This diagram describes the target architecture. Both Genie and external assistants call the same authenticated MCP tools. The MCP adapter forwards the caller's identity to the Express API, which owns commerce decisions and database access. The storefront can use REST for account management and non-agent views. See [implementation status](docs/IMPLEMENTATION_PLAN.md).
+This diagram shows the deployed paths for the [frozen application release](https://github.com/sathish-972/twiggy-genie/tree/e8a4fdc755229549f7c17d60f5ebb0753bf1a2dd). Port numbers are local defaults. Genie and external assistants call the same authenticated MCP tools. The adapter forwards the caller’s identity to the Express API, which owns commerce decisions and database access. The storefront uses a same-origin Next.js proxy for direct actions. See the [verification matrix](docs/COMPETITION_READINESS.md).
 
 ```mermaid
 flowchart LR
@@ -12,7 +12,7 @@ flowchart LR
     end
 
     subgraph AI_Layer["AI & Protocol Adapters"]
-        GenieAPI["Next.js /api/shop/genie\nSession and tool execution"]
+        GenieAPI["Next.js /api/shop proxy + Genie\nSession and tool execution"]
         Model["Gemini via Vercel AI SDK"]
         MCPServer["apps/mcp\nStreamable HTTP /mcp\nPOST /api/eval/token (:4001)"]
     end
@@ -93,15 +93,16 @@ flowchart LR
    - Primary security comes from backend authentication, user ownership checks, server-generated expiring single-use confirmation IDs, cart-version/price binding, extra confirmation above ₹2,000, structural data separation, and React text escaping (no raw HTML).
 7. **Secrets Isolation:** `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, `JWT_SECRET`, and `GOOGLE_GENERATIVE_AI_API_KEY` stay strictly on the server. Only `NEXT_PUBLIC_*` non-secret URLs reach the browser bundle.
 
-## 4. Phase 2 data model
+## 4. PostgreSQL data model
 
-The [schema](database/migrations/0001_initial_schema.sql) defines the following relationships.
+The [five migrations](database/migrations) define the active schema. The 26 December read-only check verified 17 tables with row-level security, 140 constraints, 25 named indexes and 14 triggers. Browser roles had no direct grants.
 
 - `users` owns `refresh_tokens` and `addresses`. Diet, allergies, city, budget, maximum spice, profile version and eval account status are user fields. Addresses can carry coordinates for travel estimates.
 - `restaurants` owns `menu_items`. Both keep the organizer IDs. Restaurant coordinates and per-dish prep minutes support address-dependent ETA. JSONB preserves opening hours and the exact numeric spice level alongside existing display labels. See [data mapping](docs/DATA_IMPORT.md).
 - Each user has at most one `carts` row. It links one restaurant, optional `coupons` and versioned `cart_items` with quantities, selections and notes. Prices must come from the live catalog.
 - `order_confirmations` binds a user, cart and profile versions, restaurant, address, quote, expiry and optional high-value challenge. Triggers invalidate pending quotes on changes. The API must check ownership and revalidate live state.
 - `orders` references one unique confirmation and a per-user idempotency key. It stores an address snapshot, monetary breakdown and payment state. `order_items` contains immutable snapshots and `order_status_events` supplies a timeline. `audit_logs` records actor, request and source.
+- Group sessions have separate membership and per-member contributions. A shared cart revision binds the owner’s confirmation to the group. The final order belongs to the owner. See [group ordering](#group-ordering).
 
 ## 5. REST transactions and simulation
 
@@ -125,11 +126,11 @@ Each tool has a strict input contract and a projected output schema. Catalog des
 
 Cart edits and reorder are actions of `add_to_cart`. Replacement runs inside one customer transaction, so a failed safety or price check restores the previous line and its version. The API checks idempotency before verifying the optional high-value proof. Verification, preview consumption and order writes share a transaction. A price change rolls back approval too. A duplicate retry with the original key returns the existing order. A different key cannot reuse a consumed confirmation.
 
-**Verified locally on 23 December 2026.** The official SDK client and MCP Inspector CLI 2.20.0 each exercised all eight tools through the gateway. Inspector placed, tracked and cancelled a simulated order from a separate in-memory copy of the official dataset. The compiled services also accepted a configured external Host and Origin in a loopback proxy simulation. All 57 tests passed. The concurrency check used two real clients and one embedded database connection. A hosted TLS endpoint, a reverse proxy and competing PostgreSQL connections remain deployment checks.
+**Verification.** Local SDK and Inspector tests ran against the imported catalog with PGlite. The [hosted concurrency checks](docs/SECURITY_AUDIT.md#hosted-placement-race) used independent PostgreSQL connections. On 26 December, two public evaluation profiles received independent bearers and empty carts. MCP Inspector separately completed the eight-tool flow over Railway HTTPS, including simulated cancellation and refund.
 
 ## 7. Storefront and session boundary
 
-Next.js App Router serves the public landing page and authenticated views. The browser sends same-origin requests to a method and path allowlist under `/api/shop`. The handler restricts upstream origins, rejects redirects, checks the origin and JSON content type on writes, and returns uncached responses. On login, registration and rotation, it projects the public profile and puts both credentials in HttpOnly, Strict cookies scoped to the handler path. HTTPS sets Secure. The only HTTP exception is loopback development. A shared in-tab refresh request handles access expiry. Login and logout notify other tabs. Authorization and revocation remain in Express.
+Next.js App Router serves the public landing page and authenticated views. The browser sends same-origin requests to a method and path allowlist under `/api/shop`. The handler restricts upstream origins, rejects redirects, checks the origin and JSON content type on writes, and returns uncached responses. On login, registration and rotation, it projects the public profile and puts both credentials in HttpOnly, Strict cookies scoped to the handler path. HTTPS sets Secure. The only HTTP exception is loopback development. A shared in-tab refresh request handles access expiry. Login and logout notify other tabs. Authorization and revocation remain in Express. The [session client](apps/web/src/lib/shop.ts) cancels obsolete reads and coordinates logout with an active refresh. A rejected refresh ends the retry path, preventing a late request from restoring a signed-out session. [Regression tests](tests/shop-session.test.mjs) cover these races.
 
 The storefront waits for server cart responses. A sequence number discards outdated reads. Visible tabs also read the cart on focus and every 15 seconds to pick up edits from external MCP clients. Tracking polls at the same interval. The cost is additional API traffic and a delay before external edits appear. Order placement checks live state regardless of polling. Each preview keeps its confirmation, proof and retry key in component memory. It presents the server quote and waits for consent, then requests separate high-value approval where required. A new preview gets a new key.
 
@@ -146,6 +147,12 @@ An account-specific key derived via HKDF from `GENIE_STATE_SECRET` or the server
 `GET /api/v1/orders/usual` ranks the caller’s delivered baskets by frequency and recency. Genie uses the returned reference to read the historical order through MCP and checks every item against current menu constraints before asking the API to rebuild the cart atomically. Customized historic baskets require manual review. This derives preferences from completed purchases without training a second model.
 
 A turn is bounded by 45 seconds, ten MCP calls, one planning step, and at most one follow-up stream. A planning request that times out after 15 seconds gets one retry within this deadline. Gemini has no tool executors, so the retry cannot replay a write. Quota failures return immediately. Each MCP call has a nine-second timeout. A short-lived SSE connection reads the latest referenced order up to three times, twelve seconds apart, and reconnects while the chat is open. Connections stop on a terminal status. These reads trade extra API traffic for live updates without a background worker.
+
+### Voice and checkout
+
+The [recognition hook](apps/web/src/lib/genie/voice.ts) accepts one microphone session per tap. It ignores late callbacks and waits for recognition to end before Hands-free can submit a final transcript. A stopped or failed recording sends nothing. The [playback hook](apps/web/src/lib/genie/voice-output.ts) starts only outside capture, cancels queued speech on Stop or Mute and briefly blocks the microphone after speech. Browser support and installed voices vary. Typed controls remain available.
+
+The [chat client](apps/web/src/lib/genie/client.ts) holds affirmative transcripts and pending approvals for review. It sends no approval envelope with an automatic transcript. The [server executor](apps/web/src/lib/genie/agent.ts) independently rejects automatic confirmations. A deliberate Send or button action must follow the preview, twice for an order above ₹2,000. The API still checks the single-use confirmation, ownership, current quote and challenge. A third-party MCP client controls how it asks its human for consent.
 
 ### Group ordering
 
@@ -164,6 +171,8 @@ Each confirmation references exactly one personal cart or group. The host’s pr
 The commerce catalog applies profile and availability filters before ranking official dishes for five Asia/Kolkata periods and three weather categories. The ranking uses food keywords, then ratings and stable IDs. Name variants are deduplicated. The Next handler selects the matching category after the commerce transaction ends. It sends fixed city coordinates to Open-Meteo. A per-process cache shares in-flight requests, caches successes for up to ten minutes and failures for 30 seconds. A three-second timeout, unknown condition, invalid response or reading older than 30 minutes suppresses the weather row. No weather call runs during checkout. Personal recommendations are never placed in the city cache.
 
 ## 8. Production deployment
+
+At the 26 December freeze, GitHub and Vercel matched `e8a4fdc`. Railway reported `3c04304` for both services. Comparing those revisions showed no changes to the API, MCP, shared package, migrations, Dockerfile or root dependency manifests. The [release audit](docs/COMPETITION_READINESS.md#hosting-through-31-january-2027) distinguishes service health at verification time from availability during judging.
 
 - [Vercel](https://twiggy-genie-gold-ten.vercel.app) runs Next.js and Genie in Dublin. Same-origin writes and strict Secure HttpOnly cookies protect the browser session. The server streams model events and proxies order and group SSE. The [web dependency probe](https://twiggy-genie-gold-ten.vercel.app/api/health) avoids model calls and checkout.
 - The [Railway Commerce API](https://api-production-a2dfbe85.up.railway.app/ready) owns authentication, authorization, pricing and database access. The [Railway MCP gateway](https://mcp-production-b4bced80.up.railway.app/mcp) serves both `POST /api/eval/token` and `/mcp`. The gateway delegates to Commerce. A shared server credential authenticates forwarded client attribution. User actions still require the customer's bearer.
