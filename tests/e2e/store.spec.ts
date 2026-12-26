@@ -200,25 +200,10 @@ test('Genie restores private history and requires Send after a Hindi speech tran
 }) => {
   // Drive the browser event boundary without a microphone or system audio.
   await page.addInitScript(() => {
-    const track = {
-      readyState: 'live',
-      stop() {
-        this.readyState = 'ended';
-      },
-    };
-    Object.defineProperty(navigator, 'mediaDevices', {
-      value: {
-        async getUserMedia() {
-          track.readyState = 'live';
-          return { getTracks: () => [track], getAudioTracks: () => [track] };
-        },
-      },
-    });
     class Recognition {
       onresult?: (e: unknown) => void;
       onend?: () => void;
-      start(input?: unknown) {
-        if (input && input !== track) throw new Error('Unexpected track');
+      start() {
         this.onresult?.({ results: [[{ transcript: 'हाँ' }]] });
         this.onend?.();
       }
@@ -284,85 +269,6 @@ test('Genie restores private history and requires Send after a Hindi speech tran
   });
   expect(cancelled.ok()).toBeTruthy();
   await expect(live).toContainText(/cancelled/i, { timeout: 40000 });
-});
-test('Voice input explains failures, releases capture and never sends an unreviewed draft', async ({
-  page,
-}) => {
-  await page.addInitScript(() => {
-    const root = () => document.documentElement.dataset;
-    Object.defineProperty(navigator, 'mediaDevices', {
-      value: {
-        async getUserMedia() {
-          if (root().scenario === 'denied') throw new DOMException('', 'NotAllowedError');
-          const track = {
-            readyState: 'live',
-            stop() {
-              root().capture = 'closed';
-            },
-          };
-          root().capture = 'open';
-          return { getTracks: () => [track], getAudioTracks: () => [track] };
-        },
-      },
-    });
-    class Recognition {
-      onerror?: (event: { error: string }) => void;
-      onend?: () => void;
-      onresult?: (e: unknown) => void;
-      start(track?: unknown) {
-        if (track) root().receivedTrack = 'true';
-        const error = root().scenario;
-        if (error && error !== 'hold') this.onerror?.({ error });
-      }
-      abort() {
-        this.onerror?.({ error: 'aborted' });
-        this.onend?.();
-        this.onresult?.({ results: [[{ transcript: 'yes' }]] });
-      }
-    }
-    Object.defineProperty(window, 'SpeechRecognition', { value: Recognition });
-  });
-  await account(page);
-  await link(page, 'Genie').click();
-  const mic = button(page, 'Voice input');
-  const input = page.getByLabel('Message Genie');
-  const problem = page.getByRole('main').getByRole('alert');
-  const html = page.locator('html');
-  await input.fill('My draft');
-  let sent = 0;
-  page.on('request', (r) => {
-    if (r.method() === 'POST' && r.url().endsWith('/api/shop/genie')) sent++;
-  });
-  const chromiumTrack = await page.evaluate(
-    () => Number(navigator.userAgent.match(/\bChrome\/(\d+)/)?.[1]) >= 135,
-  );
-  const cases = [
-    ['no-speech', 'No speech detected'],
-    ['network', 'could not reach its speech service'],
-    ['audio-capture', 'Microphone unavailable'],
-    ['not-allowed', 'Microphone access is blocked'],
-    ['language-not-supported', 'cannot recognize this language'],
-  ];
-  if (chromiumTrack) cases.push(['denied', 'Microphone access is blocked']);
-  for (const [scenario, hint] of cases) {
-    await html.evaluate((el, value) => (el.dataset.scenario = value), scenario!);
-    await mic.click();
-    await expect(problem).toContainText(hint!);
-    await expect(mic).toHaveAttribute('aria-pressed', 'false');
-    if (chromiumTrack) await expect(html).toHaveAttribute('data-capture', 'closed');
-  }
-  await html.evaluate((el) => (el.dataset.scenario = 'hold'));
-  await mic.click();
-  await expect(mic).toHaveAttribute('aria-pressed', 'true');
-  if (chromiumTrack) {
-    await expect(html).toHaveAttribute('data-received-track', 'true');
-    await expect(html).toHaveAttribute('data-capture', 'open');
-  }
-  await mic.click();
-  if (chromiumTrack) await expect(html).toHaveAttribute('data-capture', 'closed');
-  await expect(problem).toHaveCount(0);
-  await expect(input).toHaveValue('My draft');
-  expect(sent).toBe(0);
 });
 test('Cookie refresh, cross-origin rejection and access boundaries', async ({ page, context }) => {
   await account(page);

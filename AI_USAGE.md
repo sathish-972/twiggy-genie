@@ -216,3 +216,10 @@ This file transparently documents how AI tools were used during development, wha
 - Tested the built frontend with Chrome's native recognizer and a generated phrase through a virtual microphone. A matching word appeared in the unsent draft, the track closed and no message was sent. The browser suite also covers simulated recognition errors and late results after cancellation. No personal audio was captured and physical microphone and speaker testing remains open.
 - The owner approved publishing the voice and sign-out fixes together after validation. The earlier sign-out change cancels obsolete requests and avoids repeated token refresh. No server-side credentials, database changes or new speech provider were needed.
 - Typecheck, lint and production builds passed. Vitest passed 94/94 across 14 files. The first Chrome run exposed an ambiguous test selector that matched both the error and the Next.js page announcement. After scoping that check to main content, all 10/10 Chrome scenarios passed together. The synthetic audio and local test scripts remain outside Git.
+
+## Entry 017 — Restore original voice input
+
+**26 December 2026 · OpenAI Codex**
+
+- Restored the Genie voice hook, chat client and interface from `86cff46` at the owner's request. Restored the original voice tests and removed the scenario tied to explicit audio-track capture. The independent logout fix and regression tests remain in place.
+- Typecheck, lint, production builds and 94/94 Vitest tests passed. All three targeted Chrome scenarios passed, covering sign-out, reviewed Hindi speech confirmation and unsupported browser fallback. These scenarios used simulated speech events. No physical microphone was tested.
