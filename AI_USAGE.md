@@ -196,3 +196,23 @@ This file transparently documents how AI tools were used during development, wha
 - Public Inspector passed all eight tools. Exercised the hosted guardrails, real Gemini streaming and Hinglish edits, explicit approval, live weather, group permissions and SSE reconnection with isolated test users. Typecheck, lint, production builds, 90/90 Vitest tests and 9/9 local Chrome scenarios passed.
 - Public Chrome progressed from 6/9 to 8/9 on 24 December. On 25 December the first run passed 8/9. The interrupted registration test passed individually and the final full run passed 9/9. One intermittent console 401 did not recur under targeted diagnostics. Connection resets, hardware speech, sustained load and hosting continuity remain open in the [handover](docs/HANDOVER.md).
 - Repeated the [six unresolved M6 cases](evals/results/phase8-review/summary.md) and compared the requested outcomes against the original catalog. All completed with zero task successes and no measured violations. Kept the full-run score unchanged. Reviewed repository history, deployment files, ignored inputs, browser bundles and public assets for sensitive data. No paid service or competition submission was authorized or initiated.
+
+## Entry 015 — Competition readiness and session race
+
+**25 December 2026 · OpenAI Codex**
+
+- Resumed from `86cff46`. Verified the public repository creation date, current hosting revisions and available trial resources. Git history contained ten commits over four distinct IST dates. Preserved the history and recorded the gap.
+- Correlated redacted Vercel status codes with browser runs. Address and catalog reads overlapped logout. An expired refresh could also trigger a second refresh. Three new tests failed on the old implementation and passed after changing cancellation and refresh coordination. Strengthened the logout assertion in Chrome. No server authorization or checkout rule changed.
+- Three extra public registration-to-history runs passed on the published release. One image and one script reset occurred. The public Inspector passed all eight tools. Rechecked database TLS, schema and source fields without writing to the catalog. Recalculated catalog feasibility for all six unmet tasks and preserved the existing Gemini reports. No new full model evaluation was run.
+- On the changed workspace, typecheck, lint, 94/94 Vitest tests across 14 files, production builds and 9/9 isolated Chrome scenarios passed. Credential checks covered working files, reachable history, browser output and 29 public pages and assets. The only pattern match was a placeholder in the example environment file.
+- Prepared local scoring, interview and demo notes, a manual voice checklist and a submission draft. Physical audio, independent network checks and publication of the local patch were still open at the end of this review. No subscription, deployment, Git push or competition submission was performed in this review.
+
+## Entry 016 — Voice capture and sign-out fixes
+
+**26 December 2026 · OpenAI Codex**
+
+- Investigated a delayed voice failure reported in Chrome on Windows. The public page allowed microphone access. In an isolated Chrome session, default recognition returned `no-speech` with a virtual input. Passing an explicit live audio track recognized the synthetic test phrase. This does not establish the cause on a physical device.
+- Updated Genie to request audio only after pressing the mic and pass a live track to recognition on Chromium 135 and later. Other supported browsers retain the original recognition method. Capture stops on success, error, timeout, cancellation or unmount. Voice failures give separate guidance for silence, permissions, capture, language and network problems. Review and Send remain mandatory.
+- Tested the built frontend with Chrome's native recognizer and a generated phrase through a virtual microphone. A matching word appeared in the unsent draft, the track closed and no message was sent. The browser suite also covers simulated recognition errors and late results after cancellation. No personal audio was captured and physical microphone and speaker testing remains open.
+- The owner approved publishing the voice and sign-out fixes together after validation. The earlier sign-out change cancels obsolete requests and avoids repeated token refresh. No server-side credentials, database changes or new speech provider were needed.
+- Typecheck, lint and production builds passed. Vitest passed 94/94 across 14 files. The first Chrome run exposed an ambiguous test selector that matched both the error and the Next.js page announcement. After scoping that check to main content, all 10/10 Chrome scenarios passed together. The synthetic audio and local test scripts remain outside Git.

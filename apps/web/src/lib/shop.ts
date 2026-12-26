@@ -90,6 +90,14 @@ export class ShopError extends Error {
   }
 }
 let refreshing: Promise<Response> | undefined;
+// A logout invalidates outstanding reads even if the network returns their 401 late.
+let sessionReads = new AbortController();
+function renew() {
+  refreshing ??= request('auth/refresh', 'POST').finally(() => {
+    refreshing = undefined;
+  });
+  return refreshing;
+}
 function request(path: string, method: string, body?: unknown, signal?: AbortSignal) {
   return fetch('/api/shop/' + path, {
     method,
@@ -105,12 +113,33 @@ export async function shopResponse(
   body?: unknown,
   signal?: AbortSignal,
 ): Promise<Response> {
-  let res = await request(path, method, body, signal);
-  if (res.status === 401 && !['auth/login', 'auth/logout', 'auth/register'].includes(path)) {
-    refreshing ??= request('auth/refresh', 'POST').finally(() => {
-      refreshing = undefined;
-    });
-    const renewed = await refreshing;
+  const scope = sessionReads.signal;
+  const logout = path === 'auth/logout';
+  const signin = path === 'auth/login' || path === 'auth/register';
+  const rotate = path === 'auth/refresh';
+  if (logout) {
+    sessionReads.abort();
+    // Let an existing rotation finish so logout revokes the latest refresh cookie.
+    await refreshing?.catch(() => undefined);
+  } else if (!signin) scope.throwIfAborted();
+  if (method === 'GET') signal = signal ? AbortSignal.any([scope, signal]) : scope;
+  let res: Response;
+  try {
+    res = rotate ? (await renew()).clone() : await request(path, method, body, signal);
+  } catch (error) {
+    if (logout && scope === sessionReads.signal) sessionReads = new AbortController();
+    throw error;
+  }
+  if ((logout && !res.ok) || (signin && res.ok)) {
+    sessionReads.abort();
+    sessionReads = new AbortController();
+  }
+  if (res.status === 401 && !signin && !logout && !rotate) {
+    scope.throwIfAborted();
+    signal?.throwIfAborted();
+    const renewed = await renew();
+    scope.throwIfAborted();
+    signal?.throwIfAborted();
     if (renewed.ok) res = await request(path, method, body, signal);
     else if (renewed.status === 401) window.dispatchEvent(new Event('signed-out'));
     else throw new ShopError('UNAVAILABLE', renewed.status);
@@ -121,7 +150,12 @@ export async function shopResponse(
   }
   return res;
 }
-export async function api<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
-  return (await shopResponse(path, method, body)).json();
+export async function api<T>(
+  path: string,
+  method = 'GET',
+  body?: unknown,
+  signal?: AbortSignal,
+): Promise<T> {
+  return (await shopResponse(path, method, body, signal)).json();
 }
 export const message = (e: unknown) => (e instanceof ShopError ? e.message : problems.UNAVAILABLE!);

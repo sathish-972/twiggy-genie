@@ -181,11 +181,14 @@ function Settings({ onboarding }: { onboarding: boolean }) {
     }
   }
   async function logout() {
+    if (busy) return;
+    wait(true);
     try {
       await api('auth/logout', 'POST');
       notifyAuth();
       window.location.replace('/');
     } catch (e) {
+      wait(false);
       fail(message(e));
     }
   }
@@ -194,7 +197,7 @@ function Settings({ onboarding }: { onboarding: boolean }) {
       <div className="row flex-wrap">
         <h1>{onboarding ? 'Make it yours' : 'Your profile'}</h1>
         {!onboarding && (
-          <Button variant="outline" onClick={logout}>
+          <Button variant="outline" disabled={busy} onClick={logout}>
             <LogOut size={16} />
             Log out
           </Button>

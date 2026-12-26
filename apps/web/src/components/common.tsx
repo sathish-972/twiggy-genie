@@ -12,10 +12,11 @@ export function useResource<T>(path: string, interval = 0) {
   useEffect(() => {
     if (!path) return;
     let active = true;
+    const reads = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     async function load() {
       try {
-        const data = await api<T>(path);
+        const data = await api<T>(path, 'GET', undefined, reads.signal);
         if (active) set({ path, data });
       } catch (e) {
         if (active) set({ path, error: message(e) });
@@ -25,6 +26,7 @@ export function useResource<T>(path: string, interval = 0) {
     void load();
     return () => {
       active = false;
+      reads.abort();
       clearTimeout(timer);
     };
   }, [key, path, interval]);

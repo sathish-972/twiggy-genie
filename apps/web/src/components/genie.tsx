@@ -357,7 +357,7 @@ export function Genie() {
           )}
           <div ref={end} />
         </div>
-        <Problem error={g.error || voice.error} />
+        <Problem error={voice.error || g.error} />
         <div className="flex shrink-0 gap-2 overflow-x-auto pb-1">
           <Button
             variant="outline"
@@ -412,9 +412,11 @@ export function Genie() {
             onChange={(e) => g.edit(e.target.value)}
             className="min-w-0 grow"
             placeholder={
-              voice.listening
-                ? 'Listening…'
-                : local(language, 'Ask Genie…', 'जिनी से पूछें…', 'Genie se poochho…')
+              voice.starting
+                ? 'Starting microphone…'
+                : voice.listening
+                  ? 'Listening…'
+                  : local(language, 'Ask Genie…', 'जिनी से पूछें…', 'Genie se poochho…')
             }
             maxLength={600}
           />
@@ -437,10 +439,14 @@ export function Genie() {
             <ArrowUp size={22} />
           </Button>
         </form>
-        <p className="text-center text-xs text-muted">
-          {!voice.supported.input
-            ? 'Voice input unavailable in this browser.'
-            : 'Review voice transcripts before sending.'}{' '}
+        <p role="status" className="text-center text-xs text-muted">
+          {voice.starting
+            ? 'Allow microphone access if prompted. Tap the mic again to cancel.'
+            : voice.listening
+              ? 'Listening… Speak now. Tap the mic to cancel.'
+              : !voice.supported.input
+                ? 'Voice input unavailable in this browser.'
+                : 'Your browser may process speech online. Review the transcript before sending.'}{' '}
           {!voice.supported.output && 'Voice output unavailable in this browser. '}
           Messages may go to Gemini. Payments are simulated.
         </p>

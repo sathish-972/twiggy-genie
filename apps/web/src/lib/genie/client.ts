@@ -115,6 +115,7 @@ export function useGenie(userId: string, sync: () => Promise<void>) {
     }
   }
   async function jump(index: number, list = threads) {
+    voice.reset();
     const job = ++active.current;
     authorize(undefined);
     change([]);
@@ -169,6 +170,7 @@ export function useGenie(userId: string, sync: () => Promise<void>) {
     source: Input['source'] = 'button',
   ) {
     if (busy || voice.listening || !text.trim()) return;
+    voice.reset();
     const job = ++active.current;
     const request = {
       text: text.trim(),
@@ -230,6 +232,7 @@ export function useGenie(userId: string, sync: () => Promise<void>) {
     live,
     q,
     edit: (s: string) => {
+      voice.reset();
       type(s);
       fromMic(false);
     },
