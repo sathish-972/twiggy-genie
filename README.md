@@ -8,7 +8,7 @@ Create an account with a test email and a fictional address. Checkout and delive
 
 ## Release status · 26 December 2026
 
-The [approved application](https://github.com/sathish-972/twiggy-genie/tree/e8a4fdc755229549f7c17d60f5ebb0753bf1a2dd) serves 120 restaurants and 3,000 dishes across six cities. The [readiness checklist](docs/COMPETITION_READINESS.md) maps each requirement to evidence and limitations.
+The [approved application](https://github.com/sathish-972/twiggy-genie/tree/aa4bfa38698e6a7b6f6b7bceaf65b0ba9c7bd988) serves 120 restaurants and 3,000 dishes across six cities. The [readiness checklist](docs/COMPETITION_READINESS.md) maps each requirement to evidence and limitations. See the [release handover](docs/HANDOVER.md) for the latest desktop and mobile Genie checks, including the address setup retry.
 
 | Area | Verified behavior |
 | --- | --- |

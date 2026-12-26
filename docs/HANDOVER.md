@@ -2,6 +2,15 @@
 
 ## Live release on 26 December 2026 (IST)
 
+**Genie chat is live on [Vercel](https://twiggy-genie-gold-ten.vercel.app/genie).** Vercel reported [aa4bfa3](https://github.com/sathish-972/twiggy-genie/commit/aa4bfa38698e6a7b6f6b7bceaf65b0ba9c7bd988) ready after the approved UI change. The release follows the [submission audit](https://github.com/sathish-972/twiggy-genie/commit/4f112812da4acb2c32bd1328f4a869b649d96e41). The two Railway services remained healthy on `3c04304`. No backend, database, MCP contract or hosting settings changed.
+
+- The reply and first dish appear together. **View tool activity** starts collapsed. On desktop, keyboard expansion, per-call timing, collapse and the speaker tooltip worked. A 375 px viewport restored the recommendations with traces closed. The Chrome suite also checked 390 px, tablet and desktop layouts. These were browser viewport tests.
+- Public Playwright passed mobile checkout with a separate approval above ₹2,000 and the controlled speech test for Play, Stop, Mute, Hands-free and error handling. The Hindi transcript stayed unsent until explicit Send after preview. This case used live Gemini and simulated speech. A separate muted Chrome check saw native Indian English start and end events for manual and automatic playback. No new physical audio result is claimed.
+- The first three-case run passed two cases. The Hindi case stopped during profile setup because the test address appeared twice. One console error was also reported during the run without a specific cause. The unchanged Hindi test passed on retry. A separate clean account showed zero addresses initially, one successful POST (201), one address after reload and no console or page errors. The duplicate remains unexplained. No address or authentication behavior was changed.
+- MCP Inspector verified the public evaluation token and all eight tools through cancellation and simulated refund. Anonymous MCP access returned a Bearer challenge. The website, API readiness and gateway health checks returned 200. The scan found no configured secret values in 29 public pages and assets.
+
+### Earlier release e8a4fdc
+
 At the application freeze, GitHub main and Vercel production matched [e8a4fdc](https://github.com/sathish-972/twiggy-genie/commit/e8a4fdc755229549f7c17d60f5ebb0753bf1a2dd). Typecheck, lint, production builds, 97 Vitest tests, ten local Chrome scenarios and four targeted live checks passed. The live checks included native speech synthesis events and a simulated Hindi approval that stayed in the draft until Send.
 
 **Physical voice check passed on the owner's setup.** The owner heard Genie on the live site and confirmed that Hands-free, Stop and Mute worked. The remaining [spoken checkout check](LIVE_DEMO.md#manual-voice-acceptance-test) requires a fresh cart preview. Verify that saying yes alone places no order and that the transcript still needs an explicit Send. Above ₹2,000, verify the second approval separately.
@@ -69,7 +78,7 @@ The 26 December release addressed a session race that could trigger a refresh af
 
 ## Deployment operations and risks
 
-No project import, new domain, migration or application code change is needed. Compare Railway application files with `3c04304` and the web application with `e8a4fdc` when checking for drift. The [deployment runbook](DEPLOYMENT.md) covers environment separation, test commands, rollback and health probes. No external monitoring subscription was activated.
+No project import, new domain, migration or application code change is needed. Compare Railway application files with `3c04304` and the web application with `aa4bfa3` when checking for drift. The [deployment runbook](DEPLOYMENT.md) covers environment separation, test commands, rollback and health probes. No external monitoring subscription was activated.
 
 - Before **27 December 2026 at 11:59 PM IST**, recheck the public URLs, evaluation token flow and chat from a signed-out browser. Submission remains with the project owner.
 - The [Railway trial](https://docs.railway.com/pricing/free-plan) was active on 24 and 25 December. At credit exhaustion or around **23 January 2027**, services stop. Review the account before that point, select Free and redeploy both existing services as required. Recheck IPv6, cold starts, health and the full order flow. Free services can sleep. Keep the solution available through **31 January 2027**.
