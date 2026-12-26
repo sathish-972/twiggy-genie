@@ -223,3 +223,12 @@ This file transparently documents how AI tools were used during development, wha
 
 - Restored the Genie voice hook, chat client and interface from `86cff46` at the owner's request. Restored the original voice tests and removed the scenario tied to explicit audio-track capture. The independent logout fix and regression tests remain in place.
 - Typecheck, lint, production builds and 94/94 Vitest tests passed. All three targeted Chrome scenarios passed, covering sign-out, reviewed Hindi speech confirmation and unsupported browser fallback. These scenarios used simulated speech events. No physical microphone was tested.
+
+## Entry 018 — Voice playback and optional hands-free requests
+
+**26 December 2026 · OpenAI Codex**
+
+- On the previous live site, enabling speech after a completed reply did not play that reply. The next reply triggered playback events. The test browser listed English voices including Indian English, with no Hindi voice. These findings do not establish why the user heard no sound.
+- Added replay, Stop, Mute, voice selection, volume, a test phrase, opt-in Auto-speak and visible playback and recognition states. Speech remains optional. The microphone stays off during playback and briefly afterwards to reduce feedback.
+- Hands-free sends a finalized request once after recognition ends. Pending approvals and affirmative transcripts stay available for manual review. The server rejects automatic voice approvals, including the extra confirmation for orders above ₹2,000.
+- Typecheck, lint and production builds passed. Vitest passed 97/97 and Chrome passed 10/10 after correcting the test double for a browser voice. Automated speech tests used controlled events. A separate muted Chrome check saw native Indian English playback start and end for manual and automatic readings. Audible output, physical Stop controls and spoken checkout still require an owner retest.

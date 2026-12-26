@@ -3,8 +3,10 @@ import { useEffect, useRef, useState } from 'react';
 import { message, problems, shopResponse } from '../shop';
 import type { Event, Input, Language, Trace, Turn } from './protocol';
 import { useVoice } from './voice';
+import { answer } from './consent';
 
 const errors: Record<string, string> = {
+  MANUAL_CONFIRMATION_REQUIRED: 'Review the current preview and confirm explicitly.',
   MODEL_NOT_CONFIGURED:
     'Gemini is not configured. Quick searches and cart controls are still available.',
   MODEL_CONFIGURATION: 'Check the server’s Gemini key and model settings.',
@@ -101,7 +103,12 @@ export function useGenie(userId: string, sync: () => Promise<void>) {
     };
   }, [context, watch]);
   const active = useRef(0);
-  const voice = useVoice(language, (t) => {
+  const sending = useRef(false);
+  const voice = useVoice(language, (t, automatic) => {
+    if (automatic && !approval && !q.trim() && answer(t) !== 'yes') {
+      void send(t, 'chat', undefined, 'voice-auto');
+      return;
+    }
     type(t);
     fromMic(true);
   });
@@ -115,6 +122,8 @@ export function useGenie(userId: string, sync: () => Promise<void>) {
     }
   }
   async function jump(index: number, list = threads) {
+    voice.stop();
+    voice.clearError();
     const job = ++active.current;
     authorize(undefined);
     change([]);
@@ -168,7 +177,10 @@ export function useGenie(userId: string, sync: () => Promise<void>) {
     choice?: number,
     source: Input['source'] = 'button',
   ) {
-    if (busy || voice.listening || !text.trim()) return;
+    if (busy || sending.current || voice.isListening() || !text.trim()) return;
+    sending.current = true;
+    voice.stop();
+    voice.clearError();
     const job = ++active.current;
     const request = {
       text: text.trim(),
@@ -177,7 +189,7 @@ export function useGenie(userId: string, sync: () => Promise<void>) {
       source,
       language,
       context: threads[selected],
-      approval,
+      approval: source === 'voice-auto' ? undefined : approval,
     };
     wait(true);
     type('');
@@ -211,7 +223,7 @@ export function useGenie(userId: string, sync: () => Promise<void>) {
           persist([context, ...threads.filter((_, i) => i !== selected)].slice(0, 6));
           select(0);
           update(undefined);
-          voice.read(turn);
+          voice.output.read(turn);
           return;
         }
         update(draft);
@@ -219,6 +231,7 @@ export function useGenie(userId: string, sync: () => Promise<void>) {
     } catch (e) {
       if (job === active.current) fail(message(e));
     } finally {
+      sending.current = false;
       if (job === active.current) {
         wait(false);
         void sync();
@@ -229,7 +242,10 @@ export function useGenie(userId: string, sync: () => Promise<void>) {
     labels,
     live,
     q,
+    spoken,
     edit: (s: string) => {
+      if (voice.isListening()) voice.stop();
+      voice.clearError();
       type(s);
       fromMic(false);
     },
@@ -237,7 +253,11 @@ export function useGenie(userId: string, sync: () => Promise<void>) {
     error,
     voice,
     language,
-    setLanguage,
+    setLanguage: (value: Language) => {
+      voice.stop();
+      voice.clearError();
+      setLanguage(value);
+    },
     turns,
     draft,
     approval,

@@ -125,6 +125,29 @@ describe('Genie with the actual Streamable HTTP gateway and isolated API', () =>
     await a.send('हाँ');
     expect(a.tools).not.toContain('place_order');
   });
+  it('accepts hands-free requests but never an automatic approval or cancellation', async () => {
+    const a = await customer();
+    const auto = { source: 'voice-auto' };
+    await expect(a.send('yes', undefined, auto)).rejects.toMatchObject({
+      code: 'MANUAL_CONFIRMATION_REQUIRED',
+    });
+    expect(a.tools).toHaveLength(0);
+    const quote = await a.send('order safe', add('safe', true), auto);
+    expect(quote.preview.high).toBe(false);
+    for (const text of ['yes', 'हाँ', 'haan']) {
+      await expect(a.send(text, undefined, auto)).rejects.toMatchObject({
+        code: 'MANUAL_CONFIRMATION_REQUIRED',
+      });
+    }
+    expect(a.tools).not.toContain('place_order');
+    const receipt = await a.send('yes', undefined, { source: 'voice' });
+    expect(receipt.order.status).toBe('PLACED');
+    await a.send('cancel this order', { name: 'cancel_order', args: { language: 'en' } });
+    await expect(a.send('yes', undefined, auto)).rejects.toMatchObject({
+      code: 'MANUAL_CONFIRMATION_REQUIRED',
+    });
+    expect(a.tools).not.toContain('cancel_order');
+  });
   it('requires two distinct approval stages for high value and rejects replay', async () => {
     const a = await customer();
     const preview = await a.send('order large', add('large', true));
@@ -132,10 +155,17 @@ describe('Genie with the actual Streamable HTTP gateway and isolated API', () =>
     expect(JSON.stringify(preview)).not.toMatch(
       /confirmationId|highValueChallengeCode|idempotencyKey/,
     );
+    await expect(a.send('हाँ', undefined, { source: 'voice-auto' })).rejects.toMatchObject({
+      code: 'MANUAL_CONFIRMATION_REQUIRED',
+    });
     const first = await a.send('हाँ', undefined, { source: 'voice' });
     expect(first.preview.again).toBe(true);
     expect(a.tools).not.toContain('place_order');
     const state = a.current;
+    await expect(a.send('haan', undefined, { source: 'voice-auto' })).rejects.toMatchObject({
+      code: 'MANUAL_CONFIRMATION_REQUIRED',
+    });
+    expect(a.tools).not.toContain('place_order');
     expect((await a.send('haan')).order.status).toBe('PLACED');
     await expect(
       a.send('yes', undefined, { context: state.context, approval: state.approval }),

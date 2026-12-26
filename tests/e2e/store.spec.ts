@@ -204,7 +204,7 @@ test('Genie restores private history and requires Send after a Hindi speech tran
       onresult?: (e: unknown) => void;
       onend?: () => void;
       start() {
-        this.onresult?.({ results: [[{ transcript: 'हाँ' }]] });
+        this.onresult?.({ results: [Object.assign([{ transcript: 'हाँ' }], { isFinal: true })] });
         this.onend?.();
       }
       abort() {
@@ -215,8 +215,10 @@ test('Genie restores private history and requires Send after a Hindi speech tran
     Object.defineProperty(window, 'speechSynthesis', {
       value: {
         cancel() {},
-        speak() {
+        speak(message: SpeechSynthesisUtterance) {
           document.documentElement.dataset.spoken = 'true';
+          message.dispatchEvent(new Event('start'));
+          message.dispatchEvent(new Event('end'));
         },
       },
     });
@@ -245,6 +247,7 @@ test('Genie restores private history and requires Send after a Hindi speech tran
   await button(page, 'Review with Genie').click();
   await expect(button(page, 'Yes, place order')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-spoken', 'true');
+  await button(page, 'Hands-free').click();
   await button(page, 'Voice input').click();
   await expect(page.getByLabel('Message Genie')).toHaveValue('हाँ');
   await expect(page.locator('summary').filter({ hasText: 'place_order' })).toHaveCount(0);
@@ -269,6 +272,147 @@ test('Genie restores private history and requires Send after a Hindi speech tran
   });
   expect(cancelled.ok()).toBeTruthy();
   await expect(live).toContainText(/cancelled/i, { timeout: 40000 });
+});
+test('Voice playback, stop, mute, language and hands-free sessions stay independent', async ({ page }) => {
+  await page.addInitScript(() => {
+    const root = () => document.documentElement.dataset;
+    const bus = new EventTarget();
+    // Browser-native voice setters reject the plain test voice records below.
+    class Utterance {
+      onstart?: () => void;
+      onend?: () => void;
+      onerror?: (event: Event) => void;
+      dispatchEvent(event: Event) {
+        if (event.type === 'start') this.onstart?.();
+        if (event.type === 'end') this.onend?.();
+        if (event.type === 'error') this.onerror?.(event);
+      }
+    }
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: Utterance });
+    let spoken: SpeechSynthesisUtterance | undefined;
+    let voices: { name: string; lang: string; voiceURI: string; localService: boolean }[] = [];
+    const engine = Object.assign(bus, {
+      paused: true,
+      resume() { engine.paused = false; },
+      getVoices() { return voices; },
+      speak(m: SpeechSynthesisUtterance) {
+        spoken = m;
+        root().playCount = String(Number(root().playCount || 0) + 1);
+        root().voice = m.voice?.voiceURI ?? 'default';
+        root().level = String(m.volume);
+        root().resumed = String(!engine.paused);
+        m.dispatchEvent(new Event('start'));
+      },
+      cancel() {
+        const old = spoken;
+        spoken = undefined;
+        if (old) {
+          root().stops = String(Number(root().stops || 0) + 1);
+          old.dispatchEvent(new Event('error'));
+        }
+      },
+    });
+    Object.defineProperty(window, 'speechSynthesis', { value: engine });
+    window.addEventListener('load-voices', () => {
+      voices = ['en-US', 'en-IN', 'hi-IN'].map((lang) => ({
+        name: lang, lang, voiceURI: lang, localService: true,
+      }));
+      engine.dispatchEvent(new Event('voiceschanged'));
+    });
+    window.addEventListener('speech-error', () =>
+      spoken?.dispatchEvent(Object.assign(new Event('error'), { error: 'not-allowed' })),
+    );
+    window.addEventListener('speech-end', () => spoken?.dispatchEvent(new Event('end')));
+    const session: { current?: Recognition } = {};
+    class Recognition {
+      onresult?: (e: unknown) => void;
+      onend?: () => void;
+      onerror?: (e: { error: string }) => void;
+      start() { session.current = this; }
+      deliver(isFinal: boolean) {
+        this.onresult?.({ results: [Object.assign([{ transcript: 'No' }], { isFinal })] });
+      }
+      abort() { this.deliver(true); this.onend?.(); }
+    }
+    Object.defineProperty(window, 'SpeechRecognition', { value: Recognition });
+    window.addEventListener('interim', () => session.current?.deliver(false));
+    window.addEventListener('final', () => session.current?.deliver(true));
+    window.addEventListener('mic-error', () => session.current?.onerror?.({ error: 'no-speech' }));
+    window.addEventListener('ended', () => session.current?.onend?.());
+  });
+  await account(page);
+  await link(page, 'Genie').click();
+  const html = page.locator('html');
+  const event = (name: string) => page.evaluate((s) => window.dispatchEvent(new Event(s)), name);
+  await expect(button(page, 'Auto-speak')).toHaveAttribute('aria-pressed', 'false');
+  await expect(button(page, 'Hands-free')).toHaveAttribute('aria-pressed', 'false');
+  await event('load-voices');
+  await page.locator('main section').getByRole('button', { name: 'View cart', exact: true }).click();
+  await expect(button(page, 'Play response')).toBeEnabled();
+  expect(await html.getAttribute('data-play-count')).toBeNull();
+  await button(page, 'Play response').click();
+  await expect(page.getByText('Speaking…', { exact: true })).toBeVisible();
+  await expect(html).toHaveAttribute('data-voice', 'en-IN');
+  await expect(html).toHaveAttribute('data-resumed', 'true');
+  await expect(button(page, 'Voice input')).toBeDisabled();
+  await button(page, 'Stop playback').click();
+  await expect(html).toHaveAttribute('data-stops', '1');
+  await button(page, 'Auto-speak').click();
+  await page.getByLabel('Conversation language').selectOption('hi');
+  await page.locator('main section').getByRole('button', { name: 'View cart', exact: true }).click();
+  await expect(html).toHaveAttribute('data-voice', 'hi-IN');
+  await expect(html).toHaveAttribute('data-play-count', '2');
+  await button(page, 'Mute').click();
+  await expect(html).toHaveAttribute('data-stops', '2');
+  await expect(button(page, 'Voice output')).toBeDisabled();
+  await page.locator('main section').getByRole('button', { name: 'View cart', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Play response' })).toHaveCount(3);
+  await expect(html).toHaveAttribute('data-play-count', '2');
+  await button(page, 'Unmute').click();
+  await button(page, 'Auto-speak').click();
+  await page.getByLabel('Conversation language').selectOption('hinglish');
+  await button(page, 'Voice settings').click();
+  await page.getByLabel(/Playback voice/).selectOption('en-US');
+  await page.getByRole('slider').press('Home');
+  await button(page, 'Test voice').click();
+  await expect(html).toHaveAttribute('data-voice', 'en-US');
+  await expect(html).toHaveAttribute('data-level', '0.05');
+  await event('speech-end');
+  await expect(button(page, 'Test voice')).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await button(page, 'Voice output').click();
+  await event('speech-error');
+  await expect(page.getByText(/Audio was blocked/)).toBeVisible();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await fits(page);
+  await button(page, 'Hands-free').click();
+  const sources: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/api/shop/genie')) sources.push(r.postDataJSON().source);
+  });
+  await button(page, 'Voice input').click();
+  await expect(page.getByRole('status').filter({ hasText: 'Listening' })).toBeVisible();
+  await event('interim');
+  await button(page, 'Stop listening').click();
+  await event('ended');
+  await expect(page.getByLabel('Message Genie')).toHaveValue('');
+  await button(page, 'Voice input').click();
+  await event('final');
+  await event('mic-error');
+  await event('ended');
+  await expect(page.getByText(/No speech detected/)).toBeVisible();
+  await button(page, 'Voice input').click();
+  await event('interim');
+  await event('final');
+  await event('final');
+  expect(sources).toHaveLength(0);
+  const request = page.waitForRequest((r) => r.url().endsWith('/api/shop/genie'));
+  await event('ended');
+  await event('ended');
+  expect((await request).postDataJSON()).toMatchObject({ text: 'No', source: 'voice-auto' });
+  await expect(button(page, 'Voice input')).toBeEnabled();
+  expect(sources).toEqual(['voice-auto']);
+  await fits(page);
 });
 test('Cookie refresh, cross-origin rejection and access boundaries', async ({ page, context }) => {
   await account(page);

@@ -1,14 +1,15 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { label, type Language, type Turn } from './protocol';
+import type { Language } from './protocol';
+import { usePlayback } from './voice-output';
 
 type Recognition = {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
-  onresult: (e: { results: { 0: { 0: { transcript: string } } } }) => void;
+  onresult: (e: { results: SpeechRecognitionResultList }) => void;
   onend: () => void;
-  onerror: () => void;
+  onerror: (e: { error: string }) => void;
   start: () => void;
   abort: () => void;
 };
@@ -20,85 +21,117 @@ function recognizer() {
   const browser = window as Browser;
   return browser.SpeechRecognition ?? browser.webkitSpeechRecognition;
 }
-export function useVoice(language: Language, accept: (text: string) => void) {
-  const [supported, enable] = useState({ input: false, output: false });
+
+function recognitionError(code: string) {
+  switch (code) {
+    case 'no-speech':
+      return 'No speech detected. Check your microphone and try again.';
+    case 'audio-capture':
+      return 'Microphone unavailable. Check your input device or type your request.';
+    case 'not-allowed':
+    case 'service-not-allowed':
+      return 'Voice input is blocked. Allow microphone access in your site and device settings.';
+    case 'language-not-supported':
+      return 'Speech recognition does not support this language. Choose another or type your request.';
+    case 'network':
+      return 'Speech recognition cannot connect. Check your connection or type your request.';
+    default:
+      return 'Voice input stopped. Try again or type your request.';
+  }
+}
+
+type Session = { mic: Recognition; timer?: number };
+export function useVoice(language: Language, accept: (text: string, automatic: boolean) => void) {
+  const [supported, enable] = useState(false);
   const [listening, listen] = useState(false);
-  const [speaker, speak] = useState(false);
+  const [handsFree, setHandsFree] = useState(false);
   const [error, fail] = useState('');
-  const active = useRef<Recognition | null>(null);
+  const active = useRef<Session | null>(null);
+  const output = usePlayback(language, () => !!active.current);
+
+  function abort() {
+    const session = active.current;
+    active.current = null;
+    window.clearTimeout(session?.timer);
+    session?.mic.abort();
+  }
+  function stop() {
+    abort();
+    listen(false);
+    output.stop();
+  }
+  function clearError() {
+    fail('');
+    output.clearError();
+  }
   useEffect(() => {
-    enable({
-      input: !!recognizer(),
-      output: !!window.speechSynthesis && !!window.SpeechSynthesisUtterance,
-    });
+    enable(!!recognizer());
+    const hide = () => {
+      if (document.hidden) stop();
+    };
+    document.addEventListener('visibilitychange', hide);
     return () => {
-      const mic = active.current;
-      active.current = null;
-      mic?.abort();
-      window.speechSynthesis?.cancel();
+      document.removeEventListener('visibilitychange', hide);
+      abort();
     };
   }, []);
+
   function toggle() {
-    if (active.current) {
-      active.current.abort();
-      active.current = null;
-      listen(false);
-      return;
-    }
+    if (active.current) return stop();
     const Speech = recognizer();
-    if (!Speech) return;
-    fail('');
-    window.speechSynthesis?.cancel();
+    if (!Speech || !output.canListen()) return;
+    clearError();
     const mic = new Speech();
-    active.current = mic;
+    const session: Session = { mic };
+    active.current = session;
     mic.lang = language === 'en' ? 'en-IN' : 'hi-IN';
     mic.continuous = false;
     mic.interimResults = false;
-    // Require an intentional Send even after the browser recognized "yes".
-    mic.onresult = (e) => {
-      if (active.current === mic) accept(e.results[0][0].transcript.trim().slice(0, 600));
+    let finalText = '';
+    let finalized = false;
+    mic.onresult = (event) => {
+      if (active.current !== session) return;
+      // A repeated result replaces the candidate. Only an explicit final flag
+      // qualifies for hands-free submission, and only after recognition ends.
+      const result = event.results[0];
+      if (!result || result.isFinal === false) return;
+      finalText = result[0]?.transcript?.trim() ?? '';
+      finalized = result.isFinal === true && event.results.length === 1;
     };
-    mic.onerror = () => {
-      if (active.current === mic) fail('Voice input failed. Check microphone access or type a message.');
+    mic.onerror = (event) => {
+      if (active.current !== session) return;
+      active.current = null;
+      window.clearTimeout(session.timer);
+      listen(false);
+      fail(recognitionError(event.error));
     };
     mic.onend = () => {
-      if (active.current === mic) {
-        listen(false);
-        active.current = null;
-      }
+      if (active.current !== session) return;
+      active.current = null;
+      window.clearTimeout(session.timer);
+      listen(false);
+      if (!finalText) return fail(recognitionError('no-speech'));
+      if (finalText.length > 600) return fail('That message is too long. Try a shorter request.');
+      accept(finalText, handsFree && finalized && !document.hidden);
     };
     try {
       listen(true);
+      session.timer = window.setTimeout(() => {
+        if (active.current !== session) return;
+        stop();
+        fail('Listening timed out. Tap the microphone to try again.');
+      }, 30000);
       mic.start();
     } catch {
-      mic.onend();
-      fail('Could not start the microphone.');
+      mic.onerror({ error: 'start' });
     }
   }
-  function read(turn: Turn) {
-    if (!speaker || active.current || !supported.output) return;
-    const parts = [
-      turn.cart?.items.map((i) => i.quantity + ' ' + label(i.name)).join(', '),
-      turn.cart && String(turn.cart.quote.totalPaise / 100) + ' rupees',
-      turn.picks?.map((i) => label(i.name) + ' ' + i.pricePaise / 100 + ' rupees').join(', '),
-      turn.order?.status,
-      turn.text,
-    ];
-    window.speechSynthesis.cancel();
-    const msg = new SpeechSynthesisUtterance(parts.filter(Boolean).join('. '));
-    msg.lang = turn.language === 'en' ? 'en-IN' : 'hi-IN';
-    window.speechSynthesis.speak(msg);
-  }
   return {
-    supported,
-    listening,
-    speaker,
-    toggle,
-    read,
-    error,
-    toggleOutput() {
-      if (speaker) window.speechSynthesis.cancel();
-      speak(!speaker);
+    supported, listening, handsFree, error, output, stop, clearError, toggle,
+    isListening: () => !!active.current,
+    toggleHandsFree() {
+      stop();
+      setHandsFree((value) => !value);
     },
   };
 }

@@ -5,6 +5,9 @@ import {
   Mic,
   Volume2,
   VolumeX,
+  Square,
+  Play,
+  SlidersHorizontal,
   ShoppingBag,
   ArrowUp,
   Plus,
@@ -64,10 +67,12 @@ function ResponseCard({
   turn,
   active,
   g,
+  complete,
 }: {
   turn: Turn;
   active: boolean;
   g: ReturnType<typeof useGenie>;
+  complete: boolean;
 }) {
   const { cart } = useShop();
   const [now, time] = useState(Date.now);
@@ -81,6 +86,8 @@ function ResponseCard({
   const stale = p && (Date.parse(p.expiresAt) <= now || cart?.cartVersion !== turn.cart?.cartVersion);
   const canApprove = active && g.approval && !stale;
   const language = turn.language;
+  const { output, listening } = g.voice;
+  const playing = output.playing === turn;
   return (
     <div className="panel min-w-0 space-y-4 p-4 sm:p-5">
       <Calls traces={turn.traces} />
@@ -159,6 +166,17 @@ function ResponseCard({
         </Link>
       )}
       <p className="whitespace-pre-wrap font-medium">{turn.text}</p>
+      {complete && output.available && (
+        <button
+          className="action min-h-9 disabled:opacity-50"
+          type="button"
+          disabled={!playing && (listening || output.muted || g.busy)}
+          onClick={() => playing ? output.stop() : output.play(turn)}
+        >
+          {playing ? <Square size={15} /> : <Play size={15} />}
+          {playing ? 'Stop playback' : 'Play response'}
+        </button>
+      )}
       {canApprove && (
         <div className="flex flex-wrap gap-2">
           <Button
@@ -186,12 +204,95 @@ function ResponseCard({
     </div>
   );
 }
+function VoiceBar({ g }: { g: ReturnType<typeof useGenie> }) {
+  const [settings, open] = useState(false);
+  const { voice, busy, approval, spoken } = g;
+  const { output, listening } = voice;
+  const matching = output.voices.filter((v) =>
+    v.lang.toLowerCase().split(/[-_]/)[0] === output.locale.split('-')[0],
+  );
+  const status = listening ? 'Listening…' : output.speaking ? 'Speaking…' :
+    output.playing ? 'Starting audio…' : busy ? 'Processing…' : '';
+  const mode = 'inline-flex min-h-9 items-center justify-center gap-1 rounded-full border border-line px-2 text-xs font-semibold disabled:opacity-50';
+  const toggle = mode + ' bg-white aria-pressed:border-orange-400 aria-pressed:bg-orange-50 aria-pressed:text-accent';
+  return (
+    <div className="shrink-0 space-y-1">
+      <div className="flex flex-wrap items-center justify-center gap-1.5">
+        <button type="button" className={toggle} aria-pressed={output.automatic}
+          disabled={!output.available} onClick={output.toggleAuto}>
+          {output.automatic && <Check size={13} />}Auto-speak
+        </button>
+        <button type="button" className={toggle} aria-pressed={voice.handsFree}
+          disabled={!voice.supported} onClick={voice.toggleHandsFree}>
+          {voice.handsFree && <Check size={13} />}Hands-free
+        </button>
+        <button type="button" className={mode} disabled={!output.available} onClick={output.toggleMute}>
+          {output.muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
+          {output.muted ? 'Unmute' : 'Mute'}
+        </button>
+        <button type="button" className={mode} onClick={() => open(true)}
+          aria-label="Voice settings" title="Voice settings">
+          <SlidersHorizontal size={16} />
+        </button>
+      </div>
+      <div className="text-center text-xs leading-4 text-muted" role="status" aria-live="polite">
+        {status ? <span className="font-semibold text-accent">{status} </span> : null}
+        {output.muted && 'Muted. '}
+        {!voice.supported && 'Voice input unavailable in this browser. '}
+        {!output.available && 'Voice output unavailable in this browser. '}
+        {!status && (spoken || approval
+          ? 'Review and press Send or confirm on screen.'
+          : voice.handsFree ? 'Tap the mic once per request. Final speech sends automatically. Approvals stay manual.'
+          : 'Review transcripts before sending.')}
+      </div>
+      {settings && (
+        <Modal title="Voice settings" close={() => open(false)}>
+          <div className="space-y-4 text-sm">
+            <p>Tap the mic once for each request. Hands-free sends only after speech ends.
+              Checkout and cancellation still need your explicit approval.</p>
+            {output.available && (
+              <>
+                <label className="field">
+                  Playback voice · {output.locale}
+                  <select className="control" value={output.preferred ?? ''}
+                    onChange={(e) => output.selectVoice(e.target.value)}>
+                    <option value="">Automatic{output.voice && !output.preferred ? ' · ' + output.voice.name : ''}</option>
+                    {matching.map((v) => <option key={v.voiceURI} value={v.voiceURI}>{v.name} · {v.lang}</option>)}
+                  </select>
+                </label>
+                {!matching.length && <p className="muted">No matching voice listed. Check the speech languages installed on your device.</p>}
+                <label className="field">
+                  Playback volume · {Math.round(output.volume * 100)}%
+                  <input type="range" min="5" max="100" step="5" value={Math.round(output.volume * 100)}
+                    onChange={(e) => output.changeVolume(Number(e.target.value) / 100)} />
+                </label>
+                <div className="flex items-center gap-2">
+                  <Button disabled={busy || listening || output.muted}
+                    onClick={() => output.playing ? output.stop() : output.play('sample')}>
+                    {output.playing ? 'Stop playback' : 'Test voice'}
+                  </Button>
+                  <Button variant="outline" onClick={output.toggleMute}>
+                    {output.muted ? 'Unmute' : 'Mute'}
+                  </Button>
+                </div>
+                <Problem error={output.error} />
+                <p className="muted">If audio is silent, check the tab’s sound permission, your output device and the browser volume in your system mixer.</p>
+              </>
+            )}
+            <p className="muted">Speech may use your browser’s online services. Messages may go to Gemini. Payments are simulated.</p>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
 export function Genie() {
   const { count, user, sync } = useShop();
   const g = useGenie(user!.id, sync);
   const [drawer, show] = useState<'history' | 'cart'>();
   const end = useRef<HTMLDivElement>(null);
   const { voice, turns, draft, busy, language } = g;
+  const { output } = voice;
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'nearest' });
   }, [turns, draft]);
@@ -346,18 +447,13 @@ export function Genie() {
               <p className="ml-auto w-fit max-w-[85%] rounded-3xl rounded-br-sm bg-ink px-5 py-3 break-words text-white">
                 {t.q}
               </p>
-              <ResponseCard turn={t} active={i === turns.length - 1 && !draft} g={g} />
+              <ResponseCard turn={t} complete={i < turns.length} active={i === turns.length - 1 && !draft} g={g} />
             </div>
           ))}
 
-          {busy && (
-            <p role="status" className="muted">
-              Checking…
-            </p>
-          )}
           <div ref={end} />
         </div>
-        <Problem error={g.error || voice.error} />
+        <Problem error={voice.error || output.error || g.error} />
         <div className="flex shrink-0 gap-2 overflow-x-auto pb-1">
           <Button
             variant="outline"
@@ -396,14 +492,15 @@ export function Genie() {
         >
           <Button
             type="button"
-            disabled={busy || !voice.supported.input}
-            aria-label="Voice input"
+            disabled={busy || !voice.supported || output.micBlocked}
+            aria-label={voice.listening ? 'Stop listening' : 'Voice input'}
+            title={voice.listening ? 'Stop listening' : 'Voice input'}
             aria-pressed={voice.listening}
             onClick={voice.toggle}
             variant={voice.listening ? 'default' : 'ghost'}
             size="icon"
           >
-            <Mic size={18} />
+            {voice.listening ? <Square size={18} /> : <Mic size={18} />}
           </Button>
           <input
             aria-label="Message Genie"
@@ -422,12 +519,12 @@ export function Genie() {
             type="button"
             variant="ghost"
             size="icon"
-            disabled={!voice.supported.output}
-            aria-label="Voice output"
-            aria-pressed={voice.speaker}
-            onClick={voice.toggleOutput}
+            disabled={!output.playing && (!output.available || output.muted || voice.listening || busy)}
+            aria-label={output.playing ? 'Stop voice output' : 'Voice output'}
+            title={output.playing ? 'Stop playback' : turns.length ? 'Play latest reply' : 'Test voice'}
+            onClick={() => output.playing ? output.stop() : output.play(turns.at(-1) ?? 'sample')}
           >
-            {voice.speaker ? <Volume2 size={18} /> : <VolumeX size={18} />}
+            {output.playing ? <Square size={18} /> : output.muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
           </Button>
           <Button
             aria-label="Send message"
@@ -437,13 +534,7 @@ export function Genie() {
             <ArrowUp size={22} />
           </Button>
         </form>
-        <p className="text-center text-xs text-muted">
-          {!voice.supported.input
-            ? 'Voice input unavailable in this browser.'
-            : 'Review voice transcripts before sending.'}{' '}
-          {!voice.supported.output && 'Voice output unavailable in this browser. '}
-          Messages may go to Gemini. Payments are simulated.
-        </p>
+        <VoiceBar g={g} />
       </section>
       <aside className="hidden overflow-auto border-l border-line p-4 xl:block">
         {!drawer && panel}

@@ -235,6 +235,9 @@ export async function runAgent(input: Input, session: Session, emit: Emit, plan:
   }
   try {
     const verdict = answer(text);
+    // No automatically dispatched transcript can authorize checkout or cancellation.
+    if (input.source === 'voice-auto' && (input.approval || verdict === 'yes' || input.mode !== 'chat'))
+      throw new Fault('MANUAL_CONFIRMATION_REQUIRED');
     if (input.mode === 'chat' && verdict === 'yes') return await consent();
     if (input.mode === 'chat' && verdict === 'no')
       return done(

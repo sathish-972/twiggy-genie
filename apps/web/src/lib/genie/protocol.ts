@@ -5,7 +5,7 @@ export const language = z.enum(['en', 'hi', 'hinglish']);
 export type Language = z.infer<typeof language>;
 export const requestSchema = z.strictObject({
   text: z.string().trim().max(600).default(''),
-  source: z.enum(['typed', 'voice', 'button']).default('typed'),
+  source: z.enum(['typed', 'voice', 'voice-auto', 'button']).default('typed'),
   mode: z
     .enum(['chat', 'quick', 'review', 'usual', 'cart', 'track', 'resume', 'add', 'watch'])
     .default('chat'),
