@@ -1,12 +1,11 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useId, useRef } from 'react';
 import {
   History,
   Mic,
   Volume2,
   VolumeX,
   Square,
-  Play,
   SlidersHorizontal,
   ShoppingBag,
   ArrowUp,
@@ -33,12 +32,30 @@ import { Button } from './ui/button';
 import { Modal } from './ui/dialog';
 
 function Calls({ traces }: { traces: Trace[] }) {
+  if (!traces.length) return null;
+  const pending = traces.some((t) => t.ms == null && !t.error);
   return (
-    <div className="space-y-1">
-      {traces.map((t) => (
-        <TraceRow key={t.id} t={t} />
-      ))}
-    </div>
+    <details className="group/tools text-sm text-muted">
+      <summary className="flex min-h-9 w-fit max-w-full list-none items-center gap-2 rounded-lg font-medium hover:text-accent [&::-webkit-details-marker]:hidden">
+        {pending ? (
+          <LoaderCircle size={15} className="motion-safe:animate-spin" aria-label="Running" />
+        ) : (
+          <Braces size={15} aria-hidden="true" />
+        )}
+        View tool activity
+        <span className="rounded-full bg-black/5 px-2 text-xs tabular-nums">{traces.length}</span>
+        <ChevronRight
+          size={15}
+          aria-hidden="true"
+          className="transition-transform group-open/tools:rotate-90"
+        />
+      </summary>
+      <div className="mt-1 space-y-2 border-l-2 border-line pl-3">
+        {traces.map((t) => (
+          <TraceRow key={t.id} t={t} />
+        ))}
+      </div>
+    </details>
   );
 }
 function TraceRow({ t }: { t: Trace }) {
@@ -46,7 +63,7 @@ function TraceRow({ t }: { t: Trace }) {
   return (
     <details className="muted" onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="break-words">
-        <Braces className="inline" size={15} /> {t.name} ·{' '}
+        {t.name} ·{' '}
         {t.ms == null ? (
           <LoaderCircle className="inline motion-safe:animate-spin" size={14} />
         ) : (
@@ -61,6 +78,61 @@ function TraceRow({ t }: { t: Trace }) {
         </p>
       )}
     </details>
+  );
+}
+function ResponseAudio({ turn, g }: { turn: Turn; g: ReturnType<typeof useGenie> }) {
+  const { output, listening } = g.voice;
+  const playing = output.playing === turn;
+  const disabled = !playing && (listening || output.muted || g.busy);
+  const label = playing ? 'Stop playback' : 'Play response';
+  const tooltipId = useId();
+  const [tip, showTip] = useState(false);
+  useEffect(() => {
+    if (!tip) return;
+    const hide = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') showTip(false);
+    };
+    document.addEventListener('keydown', hide);
+    return () => document.removeEventListener('keydown', hide);
+  }, [tip]);
+  return (
+    <span
+      className="relative shrink-0"
+      onPointerEnter={(e) => showTip(e.pointerType === 'mouse')}
+      onPointerLeave={() => showTip(false)}
+    >
+      <Button
+        type="button"
+        size="icon"
+        variant={playing ? 'default' : 'ghost'}
+        className="size-10 sm:size-9"
+        aria-label={label}
+        aria-describedby={tip && !disabled ? tooltipId : undefined}
+        disabled={disabled}
+        onFocus={() => showTip(true)}
+        onBlur={() => showTip(false)}
+        onClick={() => {
+          showTip(false);
+          if (playing) output.stop();
+          else output.play(turn);
+        }}
+      >
+        {playing ? (
+          <Square size={16} fill="currentColor" />
+        ) : (
+          <Volume2 size={18} className="text-accent" />
+        )}
+      </Button>
+      {tip && !disabled && (
+        <span
+          role="tooltip"
+          id={tooltipId}
+          className="absolute top-full right-0 z-10 w-max rounded-lg bg-ink px-3 py-1.5 text-xs font-medium text-white shadow-sm"
+        >
+          {label}
+        </span>
+      )}
+    </span>
   );
 }
 function ResponseCard({
@@ -86,24 +158,27 @@ function ResponseCard({
   const stale = p && (Date.parse(p.expiresAt) <= now || cart?.cartVersion !== turn.cart?.cartVersion);
   const canApprove = active && g.approval && !stale;
   const language = turn.language;
-  const { output, listening } = g.voice;
-  const playing = output.playing === turn;
   return (
-    <div className="panel min-w-0 space-y-4 p-4 sm:p-5">
-      <Calls traces={turn.traces} />
+    <div className="panel min-w-0 space-y-3 p-4 sm:p-5">
+      {turn.text && (
+        <div className="flex items-start justify-between gap-2">
+          <p className="min-w-0 pt-1.5 font-medium break-words whitespace-pre-wrap">{turn.text}</p>
+          {complete && g.voice.output.available && <ResponseAudio turn={turn} g={g} />}
+        </div>
+      )}
       {turn.picks?.map((dish, index) => (
-        <div key={dish.id} className="space-y-2 border-t border-line pt-3">
+        <div key={dish.id} className="space-y-2 rounded-2xl border border-line bg-cream p-3 sm:px-4">
           <Link
             href={'/restaurants/' + encodeURIComponent(dish.restaurantId)}
-            className="row hover:text-accent"
+            className="row items-start hover:text-accent"
           >
-            <b>
+            <b className="min-w-0 break-words">
               {index + 1}. {label(dish.name)}
             </b>
-            <b>{money(dish.pricePaise)}</b>
+            <b className="shrink-0">{money(dish.pricePaise)}</b>
           </Link>
           <p className="muted flex flex-wrap items-center gap-2">
-            <span>{label(dish.restaurant)}</span>
+            <span className="min-w-0 break-words">{label(dish.restaurant)}</span>
             <Rating score={dish.rating} />
             <Eta minutes={dish.etaMin} />
           </p>
@@ -165,18 +240,6 @@ function ResponseCard({
           <ChevronRight size={14} />
         </Link>
       )}
-      <p className="whitespace-pre-wrap font-medium">{turn.text}</p>
-      {complete && output.available && (
-        <button
-          className="action min-h-9 disabled:opacity-50"
-          type="button"
-          disabled={!playing && (listening || output.muted || g.busy)}
-          onClick={() => playing ? output.stop() : output.play(turn)}
-        >
-          {playing ? <Square size={15} /> : <Play size={15} />}
-          {playing ? 'Stop playback' : 'Play response'}
-        </button>
-      )}
       {canApprove && (
         <div className="flex flex-wrap gap-2">
           <Button
@@ -201,6 +264,7 @@ function ResponseCard({
           Review current cart
         </Button>
       ) : null}
+      <Calls traces={turn.traces} />
     </div>
   );
 }
@@ -290,11 +354,18 @@ export function Genie() {
   const { count, user, sync } = useShop();
   const g = useGenie(user!.id, sync);
   const [drawer, show] = useState<'history' | 'cart'>();
-  const end = useRef<HTMLDivElement>(null);
+  const messages = useRef<HTMLDivElement>(null);
   const { voice, turns, draft, busy, language } = g;
   const { output } = voice;
   useEffect(() => {
-    end.current?.scrollIntoView({ block: 'nearest' });
+    const list = messages.current;
+    if (!list || (!draft && !turns.length)) return;
+    // A full set of recommendations can be taller than the chat viewport.
+    const newest = list.lastElementChild;
+    list.scrollTop =
+      !draft && turns.at(-1)?.picks?.length && newest instanceof HTMLElement
+        ? newest.offsetTop
+        : list.scrollHeight;
   }, [turns, draft]);
   function jump(index: number) {
     void g.jump(index);
@@ -405,7 +476,7 @@ export function Genie() {
             {g.live.trace && <Calls traces={[g.live.trace]} />}
           </div>
         )}
-        <div className="flex grow flex-col gap-4 overflow-auto" aria-live="polite">
+        <div ref={messages} className="relative flex grow flex-col gap-4 overflow-auto" aria-live="polite">
           {!turns.length && !draft && !busy && (
             <div className="m-auto flex max-w-lg flex-col items-center gap-5 py-4 text-center">
               <Mark />
@@ -443,7 +514,7 @@ export function Genie() {
             </div>
           )}
           {(draft ? [...turns, { ...draft, language }] : turns).map((t, i) => (
-            <div key={i} className="space-y-3">
+            <div key={i + ':' + t.q} className="space-y-3">
               <p className="ml-auto w-fit max-w-[85%] rounded-3xl rounded-br-sm bg-ink px-5 py-3 break-words text-white">
                 {t.q}
               </p>
@@ -451,10 +522,9 @@ export function Genie() {
             </div>
           ))}
 
-          <div ref={end} />
         </div>
         <Problem error={voice.error || output.error || g.error} />
-        <div className="flex shrink-0 gap-2 overflow-x-auto pb-1">
+        <div className="grid shrink-0 grid-cols-3 gap-1 pb-1 max-sm:[&>button]:gap-1 max-sm:[&>button]:px-1 max-sm:[&>button]:text-xs max-[360px]:[&_svg]:hidden sm:flex sm:gap-2">
           <Button
             variant="outline"
             size="sm"

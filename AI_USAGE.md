@@ -241,3 +241,12 @@ This file transparently documents how AI tools were used during development, wha
 - Reconciled public GitHub history, deployment revisions and submission documentation against the frozen application at `e8a4fdc`. All 13 commits had file changes across five IST dates. The Railway services matched the backend source at the freeze.
 - Rechecked anonymous access in an isolated Chrome context and ran the public registration-through-history Playwright case. Two fresh evaluation identities each listed the eight typed MCP tools and saw an empty cart. Inspector exercised the full simulated order and cancellation flow. Supabase read-only verification matched the official source fields.
 - Checked the existing Railway trial and Vercel plan. Documented the gap before 31 January and the remaining physical checkout test. Preserved the original M6 results and release test counts. This audit did not repeat the full regression suite or official evaluations, change features, purchase hosting or submit the competition form.
+
+## Entry 020 — Genie chat presentation
+
+**26 December 2026 · OpenAI Codex**
+
+- Put replies before food recommendations and kept the first card in view for long lists. Grouped MCP activity under a collapsed disclosure while retaining live status, timing and per-call details. A compact speaker with keyboard and pointer help uses the existing Play and Stop behavior.
+- Reviewed phone and desktop screenshots. The first phone capture showed a cropped cart shortcut. Adjusted spacing and added a visibility assertion. The first lint run flagged an unused variable in a separate ignored local test script. Removed it and reran lint successfully.
+- Typecheck, lint and the production build passed. All 97 Vitest tests and ten local Chrome scenarios passed. Browser checks covered keyboard expansion, the tooltip, saved conversations, voice controls, Hindi transcript review and high-value confirmation. Speech events were simulated. No new physical voice test was performed.
+- The MCP contracts, backend, language model, voice hooks and checkout rules were unchanged.

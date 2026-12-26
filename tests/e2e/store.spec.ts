@@ -20,6 +20,22 @@ async function shot(page: Page, name: string) {
   if (process.env.TWIGGY_SCREENSHOTS) await page.screenshot({ path: 'tmp/' + name + '.png' });
 }
 
+async function expandActivity(page: Page, tool: string) {
+  const group = page
+    .locator('details')
+    .filter({ hasText: 'View tool activity' })
+    .filter({ hasText: tool })
+    .first();
+  const summary = group.locator('summary').filter({ hasText: 'View tool activity' });
+  const row = group.locator('summary').filter({ hasText: tool }).first();
+  await expect(summary).toBeVisible();
+  await expect(group).toHaveJSProperty('open', false);
+  await expect(row).toBeHidden();
+  await summary.press('Enter');
+  await expect(row).toBeVisible();
+  return row;
+}
+
 async function account(page: Page) {
   const email = randomUUID() + '@example.test';
   const password = randomUUID();
@@ -122,10 +138,26 @@ test('Mobile and tablet layouts, live MCP trace, mobile cart and high-value appr
   await button(page, 'Open navigation').click();
   await link(page, 'Genie').click();
   await button(page, 'Chinese').click();
-  await page.locator('summary').filter({ hasText: 'search_restaurants' }).click();
+  const response = page.getByText('Which option would you like?', { exact: true });
+  const dish = page.locator('main a[href^="/restaurants/"]').first();
+  const activity = page.locator('summary').filter({ hasText: 'View tool activity' }).first();
+  await expect(response).toBeInViewport();
+  await expect(dish).toBeInViewport();
+  await expect(page.locator('main section').getByRole('button', { name: 'View cart', exact: true }))
+    .toBeInViewport({ ratio: 1 });
+  await expect(activity).toBeVisible();
+  expect((await response.boundingBox())!.y).toBeLessThan((await dish.boundingBox())!.y);
+  expect((await dish.boundingBox())!.y).toBeLessThan((await activity.boundingBox())!.y);
+  await shot(page, 'genie-mobile-picks');
+  const search = await expandActivity(page, 'search_restaurants');
+  await search.click();
   await expect(page.getByText(/Time includes network/)).toBeVisible();
+  await page.getByText(/Time includes network/).scrollIntoViewIfNeeded();
+  await shot(page, 'genie-mobile-activity');
+  await activity.click();
+  await expect(search).toBeHidden();
   await fits(page);
-  await page.locator('main a[href^="/restaurants/"]').first().click();
+  await dish.click();
   await expect(heading(page, 'Menu')).toBeVisible();
   await button(page, 'Add').first().click();
   await fits(page);
@@ -142,6 +174,9 @@ test('Mobile and tablet layouts, live MCP trace, mobile cart and high-value appr
   await fits(page);
   await page.setViewportSize({ width: 1440, height: 900 });
   await expect(page.getByText('Chinese', { exact: true }).first()).toBeVisible();
+  await expect(response).toBeInViewport();
+  await expect(dish).toBeInViewport();
+  await expect(search).toBeHidden();
   await shot(page, 'genie');
   const cart = await page.evaluate(async () => {
     const url = '/api/shop/cart';
@@ -238,11 +273,11 @@ test('Genie restores private history and requires Send after a Hindi speech tran
     await button(page, 'Send message').click();
   } else await button(page, 'Chinese').click();
   await button(page, 'Add option 1').click({ timeout: 55000 });
-  // The trace becomes visible on dispatch. Reload only after the acknowledged turn has been saved.
+  // Reload only after the acknowledged turn has been saved.
   await expect(page.getByText('Cart updated.', { exact: true })).toBeVisible();
-  await expect(page.locator('summary').filter({ hasText: 'add_to_cart' })).toBeVisible();
+  await expandActivity(page, 'add_to_cart');
   await page.reload();
-  await expect(page.locator('summary').filter({ hasText: 'add_to_cart' })).toBeVisible();
+  await expandActivity(page, 'add_to_cart');
   await button(page, 'Voice output').click();
   await button(page, 'Review with Genie').click();
   await expect(button(page, 'Yes, place order')).toBeVisible();
@@ -256,7 +291,7 @@ test('Genie restores private history and requires Send after a Hindi speech tran
   await expect(page.getByText(/Order placed\. Payment/)).toBeVisible();
   await expect(page.locator('summary').filter({ hasText: 'place_order' })).toHaveCount(1);
   await expect(page.getByText(/Live · #/)).toBeVisible();
-  await expect(page.locator('summary').filter({ hasText: 'track_order' })).toBeVisible();
+  await expandActivity(page, 'track_order');
   await page.reload();
   await expect(page.getByText(/Order placed\. Payment/)).toBeVisible();
   await expect(button(page, 'Yes, place order')).toHaveCount(0);
@@ -348,9 +383,17 @@ test('Voice playback, stop, mute, language and hands-free sessions stay independ
   await expect(button(page, 'Hands-free')).toHaveAttribute('aria-pressed', 'false');
   await event('load-voices');
   await page.locator('main section').getByRole('button', { name: 'View cart', exact: true }).click();
-  await expect(button(page, 'Play response')).toBeEnabled();
+  const play = button(page, 'Play response');
+  await expect(play).toBeEnabled();
+  await expect(play).toHaveText('');
+  await play.focus();
+  await expect(page.getByRole('tooltip')).toHaveText('Play response');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('tooltip')).toBeHidden();
+  await play.hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Play response');
   expect(await html.getAttribute('data-play-count')).toBeNull();
-  await button(page, 'Play response').click();
+  await play.click();
   await expect(page.getByText('Speaking…', { exact: true })).toBeVisible();
   await expect(html).toHaveAttribute('data-voice', 'en-IN');
   await expect(html).toHaveAttribute('data-resumed', 'true');
@@ -385,6 +428,8 @@ test('Voice playback, stop, mute, language and hands-free sessions stay independ
   await expect(page.getByText(/Audio was blocked/)).toBeVisible();
   await page.setViewportSize({ width: 360, height: 800 });
   await fits(page);
+  await expect(page.locator('main section').getByRole('button', { name: 'View cart', exact: true }))
+    .toBeInViewport({ ratio: 1 });
   await button(page, 'Hands-free').click();
   const sources: string[] = [];
   page.on('request', (r) => {
